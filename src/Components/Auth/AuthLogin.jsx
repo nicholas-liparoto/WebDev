@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { checkUser, loginUser } from "./AuthService";
 import AuthForm from "./AuthForm";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 const AuthLogin = () => {
   const navigate = useNavigate();
@@ -12,59 +12,58 @@ const AuthLogin = () => {
     password: "",
   });
 
-  // flags in the state to watch for add/remove updates
-  const [add, setAdd] = useState(false);
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (checkUser()) {
-      alert("You are already logged in");
       navigate("/");
     }
   }, [navigate]);
 
-  // useEffect that run when changes are made to the state variable flags
-  useEffect(() => {
-    if (currentUser && add) {
-      loginUser(currentUser).then((userLoggedIn) => {
-        if (userLoggedIn) {
-          alert(
-            `${userLoggedIn.get("firstName")}, you successfully logged in!`
-          );
-          navigate("/");
-        }
-        // TODO: redirect user to main app
-        setAdd(false);
-      });
-    }
-  }, [navigate, currentUser, add]);
-
   const onChangeHandler = (e) => {
-    e.preventDefault();
-    console.log(e.target);
     const { name, value: newValue } = e.target;
-    console.log(newValue);
-
     setCurrentUser({
       ...currentUser,
       [name]: newValue,
     });
   };
 
-  const onSubmitHandler = (e) => {
+  const onSubmitHandler = async (e) => {
     e.preventDefault();
-    console.log("submitted: ", e.target);
-    setAdd(true);
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await loginUser(currentUser);
+      navigate("/");
+    } catch (loginError) {
+      setError(loginError.message || "Unable to sign in. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <div>
-      <AuthForm
-        user={currentUser}
-        isLogin={true}
-        onChildChange={onChangeHandler}
-        onSubmit={onSubmitHandler}
-      />
-    </div>
+    <main className="auth-page auth-page--login">
+      <section className="auth-card" aria-labelledby="customer-login-title">
+        <p className="auth-eyebrow">Customer portal</p>
+        <h1 id="customer-login-title">Customer sign in</h1>
+        <p className="auth-intro">Sign in with the email and password associated with your account.</p>
+        <AuthForm
+          user={currentUser}
+          isLogin={true}
+          onChildChange={onChangeHandler}
+          onSubmit={onSubmitHandler}
+          error={error}
+          isSubmitting={isSubmitting}
+        />
+        <nav className="auth-links" aria-label="Account options">
+          <p><Link to="/customer/register">Create a customer account</Link></p>
+          <p className="auth-secondary-link"><Link to="/employee/login">Employee internal-tool sign in</Link></p>
+        </nav>
+        {isSubmitting && <p className="auth-status" role="status">Signing in...</p>}
+      </section>
+    </main>
   );
 };
 

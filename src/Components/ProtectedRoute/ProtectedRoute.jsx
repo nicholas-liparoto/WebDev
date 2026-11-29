@@ -1,16 +1,12 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
-import {checkUser} from "../Auth/AuthService.jsx";
+import { checkUser } from "../Auth/AuthService.jsx";
 
-const ProtectedRoute = ({element: Component, ...rest}) => {
-    console.log("Element: ", Component);
-
-    // check user
+const ProtectedRoute = ({ element: Component }) => {
     if (checkUser()) {
         return <Component />;
-    } else {
-        return <Navigate to="/auth" replace />
-    };
+    }
+    return <Navigate to="/customer/login" replace />;
 
 };
 

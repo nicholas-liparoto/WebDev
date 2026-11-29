@@ -2,19 +2,19 @@ import { Link } from "react-router-dom";
 import { logoutUser } from "../Auth/AuthService.jsx";
 
 const Footer = () => (
-    <footer>
-        <nav>
-            <br />
-            <hr />
-            <ul>
+    <footer className="site-footer">
+        <nav className="footer-nav" aria-label="Customer navigation">
+            <ul className="footer-links">
                 <li>
-                    <Link to="/">Home</Link>
+                    <Link className="footer-link" to="/">Home</Link>
                 </li>
                 <li>
-                    <Link to="/about">Add Customers</Link>
+                    <Link className="footer-link" to="/about">Add Customers</Link>
                 </li>
                 <li>
-                    <Link to="/auth" onClick={logoutUser}>Logout</Link>
+                    <Link className="footer-link" to="/customer" onClick={logoutUser}>
+                        Customer sign out
+                    </Link>
                 </li>
             </ul>
         </nav>

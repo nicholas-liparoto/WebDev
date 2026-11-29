@@ -16,14 +16,13 @@ const Auth = () => {
 
   return (
     <div>
-      <Link to="/auth/register">
-        <button>Register</button>
-      </Link>
-      <br />
-      <br />
-      <Link to="/auth/login">
-        <button>Login</button>
-      </Link>
+      <h1>Customer portal</h1>
+      <p>Sign in or create an account to access customer services.</p>
+      <p><Link to="/customer/login">Customer sign in</Link></p>
+      <p><Link to="/customer/register">Create a customer account</Link></p>
+      <hr />
+      <h2>Employees</h2>
+      <p><Link to="/employee/login">Employee internal-tool sign in</Link></p>
     </div>
   );
 };

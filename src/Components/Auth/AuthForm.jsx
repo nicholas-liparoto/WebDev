@@ -1,13 +1,23 @@
 import React from "react";
 
-const AuthForm = ({ user, isLogin, onChildChange, onSubmit }) => {
+const AuthForm = ({
+  user,
+  isLogin = false,
+  onChildChange,
+  onSubmit,
+  error,
+  isSubmitting,
+}) => {
   return (
-    <form onSubmit={onSubmit} autoComplete="off">
+    <form
+      className={`auth-form ${isLogin ? "auth-form--login" : "auth-form--register"}`}
+      onSubmit={onSubmit}
+      autoComplete="off"
+    >
       {!isLogin ? (
-        <div>
-          <div className="form-group">
-            <label>First Name</label>
-            <br />
+        <div className="auth-name-fields">
+          <div className="auth-field">
+            <label htmlFor="first-name-input">First name</label>
             <input
               type="text"
               className="form-control"
@@ -15,13 +25,11 @@ const AuthForm = ({ user, isLogin, onChildChange, onSubmit }) => {
               value={user.firstName}
               onChange={onChildChange}
               name="firstName"
-              placeholder="first name"
               required
             />
           </div>
-          <div className="form-group">
-            <label>Last Name</label>
-            <br />
+          <div className="auth-field">
+            <label htmlFor="last-name-input">Last name</label>
             <input
               type="text"
               className="form-control"
@@ -31,15 +39,14 @@ const AuthForm = ({ user, isLogin, onChildChange, onSubmit }) => {
               name="lastName"
               required
             />
-          </div>{" "}
+          </div>
         </div>
       ) : (
-        <></>
+        null
       )}
-      <div>
-        <div className="form-group">
-          <label>Email</label>
-          <br />
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <div className="auth-field">
+          <label htmlFor="email-input">Email</label>
           <input
             type="email"
             className="form-control"
@@ -49,10 +56,9 @@ const AuthForm = ({ user, isLogin, onChildChange, onSubmit }) => {
             name="email"
             required
           />
-        </div>{" "}
-        <div className="form-group">
-          <label>Password</label>
-          <br />
+      </div>
+      <div className="auth-field">
+          <label htmlFor="password-input">Password</label>
           <input
             type="password"
             className="form-control"
@@ -60,15 +66,13 @@ const AuthForm = ({ user, isLogin, onChildChange, onSubmit }) => {
             value={user.password}
             onChange={onChildChange}
             name="password"
-            min="0"
             required
           />
-        </div>
-        <div className="form-group">
-          <button type="submit" className="btn btn-primary" onSubmit={onSubmit}>
-            Submit
-          </button>
-        </div>
+      </div>
+      <div className="auth-submit">
+        <button type="submit" className="auth-submit-button" disabled={isSubmitting}>
+          {isLogin ? "Sign in" : "Create customer account"}
+        </button>
       </div>
     </form>
   );

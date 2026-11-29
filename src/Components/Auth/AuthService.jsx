@@ -10,28 +10,12 @@ export const createUser = (newUser) => {
   user.set("password", newUser.password);
   user.set("email", newUser.email);
 
-  console.log("User: ", user);
-  return user
-    .signUp()
-    .then((newUserSaved) => {
-      return newUserSaved;
-    })
-    .catch((error) => {
-      alert(`Error: ${error.message}`);
-    });
+  return user.signUp();
 };
 
 // used in auth login component
 export const loginUser = (currUser) => {
-
-  console.log("currUser: ", currUser);
-  return Parse.User.logIn(currUser.email, currUser.password)
-    .then((currUserSaved) => {
-      return currUserSaved;
-    })
-    .catch((error) => {
-      alert(`Error: ${error.message}`);
-    });
+  return Parse.User.logIn(currUser.email, currUser.password);
 };
 
 export const checkUser = () => {
