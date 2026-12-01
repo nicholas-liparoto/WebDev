@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { logoutUser } from "../Auth/AuthService.jsx";
+import { logoutUser } from "../Auth/AuthService.js";
 
 const Footer = () => (
     <footer className="site-footer">

@@ -1,10 +1,54 @@
+import { useEffect, useState } from "react";
 import Parse from "parse";
+import { findCustomerForCurrentUser } from "../../Services/CustomerModel";
 import CustomerChat from "../Chat/CustomerChat.jsx";
+
+function formatAppointmentDate(value) {
+    return new Date(value).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+    });
+}
+
+function AppointmentDetails({ appointment, date }) {
+    return (
+        <div className="dashboard-empty-state">
+            <h3>{appointment.service?.name || "Service appointment"}</h3>
+            <p>{formatAppointmentDate(date)}</p>
+            <p>Status: {appointment.status}</p>
+            {appointment.notes && <p>{appointment.notes}</p>}
+        </div>
+    );
+}
 
 export default function Home() {
     const user = Parse.User.current();
-    const firstName = user?.get("firstName");
-    const lastName = user?.get("lastName");
+    const [lookup, setLookup] = useState({ status: "loading" });
+
+    useEffect(() => {
+        let isActive = true;
+
+        findCustomerForCurrentUser()
+            .then((result) => {
+                if (isActive) {
+                    setLookup(result);
+                }
+            })
+            .catch((error) => {
+                if (isActive) {
+                    setLookup({ status: "error", message: error.message });
+                }
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [user?.id]);
+
+    const customer = lookup.status === "matched" ? lookup.customer : null;
+    const nextAppointment = customer?.appointments.next;
+    const firstName = customer?.firstName || user?.get("firstName");
+    const lastName = customer?.lastName || user?.get("lastName");
     const customerName = [firstName, lastName].filter(Boolean).join(" ");
 
     return (
@@ -24,16 +68,62 @@ export default function Home() {
                 </span>
             </header>
 
+            {lookup.status === "loading" && (
+                <p className="dashboard-lookup-message" role="status">
+                    Looking up your customer record…
+                </p>
+            )}
+            {lookup.status === "not-found" && (
+                <section className="dashboard-lookup-message" role="status">
+                    <h2>No linked customer record found</h2>
+                    <p>
+                        No Customer record points to this Parse account. Ask your service provider
+                        to set the existing record’s user pointer to this account; the portal does
+                        not create or modify customer records.
+                    </p>
+                </section>
+            )}
+            {lookup.status === "duplicate" && (
+                <section className="dashboard-lookup-message dashboard-lookup-message--warning" role="alert">
+                    <h2>Customer links need attention</h2>
+                    <p>
+                        At least {lookup.matchCount} Customer records point to this account. We
+                        haven’t selected one. Contact your service provider to resolve the duplicate
+                        links.
+                    </p>
+                </section>
+            )}
+            {lookup.status === "error" && (
+                <section className="dashboard-lookup-message dashboard-lookup-message--warning" role="alert">
+                    <h2>Customer data is unavailable</h2>
+                    <p>{lookup.message}</p>
+                </section>
+            )}
+
             <section className="dashboard-summary" aria-label="Service summary">
                 <article className="dashboard-summary-card">
-                    <p>Upcoming appointments</p>
-                    <strong aria-label="Not available">—</strong>
-                    <span>Appointment data not connected</span>
+                    <p>Next appointment</p>
+                    <strong>
+                        {nextAppointment
+                            ? formatAppointmentDate(nextAppointment.scheduledDate)
+                            : "—"}
+                    </strong>
+                    <span>
+                        {nextAppointment
+                            ? nextAppointment.service?.name || "Scheduled"
+                            : customer
+                                ? "No future scheduled appointment"
+                                : "No linked customer data"}
+                    </span>
                 </article>
                 <article className="dashboard-summary-card">
-                    <p>Completed services</p>
-                    <strong aria-label="Not available">—</strong>
-                    <span>Service history not connected</span>
+                    <p>Service on file</p>
+                    <strong>{customer?.service?.name || "—"}</strong>
+                    <span>
+                        {customer
+                            ? "Existing customer record; not a scheduled appointment"
+                            : "No customer service record available"}
+                    </span>
                 </article>
             </section>
 
@@ -45,31 +135,123 @@ export default function Home() {
                                 <p className="dashboard-eyebrow">Coming up</p>
                                 <h2 id="next-appointment-title">Next appointment</h2>
                             </div>
-                            <span className="dashboard-data-badge">Not connected</span>
+                            <span className="dashboard-data-badge">Appointments</span>
                         </div>
-                        <div className="dashboard-empty-state">
-                            <h3>Your appointment details will appear here</h3>
-                            <p>
-                                This portal is not connected to customer-owned appointment records yet.
-                                No appointment has been assumed or marked as scheduled.
-                            </p>
-                        </div>
+                        {customer?.appointments.next ? (
+                            <AppointmentDetails
+                                appointment={customer.appointments.next}
+                                date={customer.appointments.next.scheduledDate}
+                            />
+                        ) : (
+                            <div className="dashboard-empty-state">
+                                <h3>
+                                    {customer
+                                        ? "No upcoming scheduled appointment"
+                                        : "Link your customer record to view appointments"}
+                                </h3>
+                                <p>
+                                    {customer
+                                        ? "No future Appointment with Scheduled status was found."
+                                        : "Appointments are shown only for the Customer record linked to your Parse account."}
+                                </p>
+                            </div>
+                        )}
                     </section>
 
                     <section className="dashboard-panel" aria-labelledby="service-history-title">
                         <div className="dashboard-panel-heading">
                             <div>
-                                <p className="dashboard-eyebrow">Your services</p>
-                                <h2 id="service-history-title">Recent activity</h2>
+                                <p className="dashboard-eyebrow">Previous activity</p>
+                                <h2 id="service-history-title">Most recent previous appointment</h2>
+                            </div>
+                            <span className="dashboard-data-badge">Completed</span>
+                        </div>
+                        {customer?.appointments.previous ? (
+                            <AppointmentDetails
+                                appointment={customer.appointments.previous}
+                                date={customer.appointments.previous.completedDate}
+                            />
+                        ) : (
+                            <div className="dashboard-empty-state dashboard-empty-state--compact">
+                                <h3>
+                                    {customer
+                                        ? "No completed appointment is on file"
+                                        : "Link your customer record to view appointments"}
+                                </h3>
+                                <p>
+                                    {customer
+                                        ? "Completed appointments with a completion date will appear here."
+                                        : "Appointment history is loaded from the Customer record linked to your Parse account."}
+                                </p>
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="dashboard-panel" aria-labelledby="completed-history-title">
+                        <div className="dashboard-panel-heading">
+                            <div>
+                                <p className="dashboard-eyebrow">Service history</p>
+                                <h2 id="completed-history-title">Recent completed appointments</h2>
                             </div>
                         </div>
-                        <div className="dashboard-empty-state dashboard-empty-state--compact">
-                            <h3>No service history is available in this portal yet</h3>
-                            <p>
-                                Completed jobs will appear here after the customer and job data
-                                relationships are configured.
-                            </p>
+                        {customer?.appointments.completed.length ? (
+                            <ul className="dashboard-history-list">
+                                {customer.appointments.completed.map((appointment) => (
+                                    <li key={appointment.id}>
+                                        <strong>
+                                            {appointment.service?.name || "Service appointment"}
+                                        </strong>
+                                        <span>
+                                            {formatAppointmentDate(appointment.completedDate)}
+                                        </span>
+                                        {appointment.notes && <p>{appointment.notes}</p>}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <div className="dashboard-empty-state dashboard-empty-state--compact">
+                                <h3>
+                                    {customer
+                                        ? "No completed services are on file"
+                                        : "Link your customer record to view service history"}
+                                </h3>
+                                <p>
+                                    {customer
+                                        ? "Completed Appointment records will appear here."
+                                        : "Service history is loaded from the Customer record linked to your Parse account."}
+                                </p>
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="dashboard-panel" aria-labelledby="service-record-title">
+                        <div className="dashboard-panel-heading">
+                            <div>
+                                <p className="dashboard-eyebrow">Customer record</p>
+                                <h2 id="service-record-title">Service on file</h2>
+                            </div>
                         </div>
+                        {customer ? (
+                            <div className="dashboard-empty-state dashboard-empty-state--compact">
+                                <h3>{customer.service?.name || "No service linked"}</h3>
+                                {customer.preference && (
+                                    <p>Recorded preferred time: {customer.preference}</p>
+                                )}
+                                <p>
+                                    This is the service linked to the employee-created customer
+                                    record. It is not evidence that a visit has been scheduled or
+                                    completed.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="dashboard-empty-state dashboard-empty-state--compact">
+                                <h3>No customer service record available</h3>
+                                <p>
+                                    Service details will appear here only when exactly one matching
+                                    customer record is found.
+                                </p>
+                            </div>
+                        )}
                     </section>
                 </div>
 
