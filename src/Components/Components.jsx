@@ -1,5 +1,4 @@
 import Home from "./Home/Home.jsx";
-import About from "./About/About.jsx";
 import Footer from "./Footer/Footer.jsx";
 import {
     BrowserRouter as Router,
@@ -26,7 +25,7 @@ export default function Components() {
             <Route path="/auth/register" element={<Navigate to="/customer/register" replace />} />
             <Route path="/auth/login" element={<Navigate to="/customer/login" replace />} />
             <Route path="/" element={<ProtectedRoute element={Home} />} />
-            <Route path="/about" element={<ProtectedRoute element={About} />} />
+            <Route path="/about" element={<Navigate to="/employee/login" replace />} />
             <Route path="*" element={<Navigate to="/customer" replace />} />
         </Routes>
         <Footer/>

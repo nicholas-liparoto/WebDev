@@ -9,9 +9,6 @@ const Footer = () => (
                     <Link className="footer-link" to="/">Home</Link>
                 </li>
                 <li>
-                    <Link className="footer-link" to="/about">Add Customers</Link>
-                </li>
-                <li>
                     <Link className="footer-link" to="/customer" onClick={logoutUser}>
                         Customer sign out
                     </Link>
