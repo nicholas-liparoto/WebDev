@@ -1,4 +1,5 @@
 import Parse from "parse";
+import CustomerChat from "../Chat/CustomerChat.jsx";
 
 export default function Home() {
     const user = Parse.User.current();
@@ -88,6 +89,7 @@ export default function Home() {
                     </p>
                 </aside>
             </div>
+            <CustomerChat />
         </main>
     );
 }

@@ -15,15 +15,27 @@ const Auth = () => {
   }, [navigate]);
 
   return (
-    <div>
-      <h1>Customer portal</h1>
-      <p>Sign in or create an account to access customer services.</p>
-      <p><Link to="/customer/login">Customer sign in</Link></p>
-      <p><Link to="/customer/register">Create a customer account</Link></p>
-      <hr />
-      <h2>Employees</h2>
-      <p><Link to="/employee/login">Employee internal-tool sign in</Link></p>
-    </div>
+    <main className="auth-page auth-page--portal">
+      <section className="auth-card portal-card" aria-labelledby="portal-title">
+        <p className="auth-eyebrow">Smart Scheduler</p>
+        <h1 id="portal-title">Customer portal</h1>
+        <p className="auth-intro">
+          Sign in or create an account to access customer services.
+        </p>
+        <nav className="portal-actions" aria-label="Customer account">
+          <Link className="portal-link portal-link--primary" to="/customer/login">
+            Customer sign in
+          </Link>
+          <Link className="portal-link portal-link--secondary" to="/customer/register">
+            Create a customer account
+          </Link>
+        </nav>
+        <div className="portal-employee">
+          <p>For employees</p>
+          <Link to="/employee/login">Employee internal-tool sign in</Link>
+        </div>
+      </section>
+    </main>
   );
 };
 
