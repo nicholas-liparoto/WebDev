@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import { workDuration } from "../crew.js";
+import { blackoutIntervals, mondayOf } from "../time.js";
+import { planLoads } from "../trailer.js";
+import { buildRouteTimeline } from "../timeline.js";
+import { validateSchedule } from "../validate.js";
+import { draftFromSolver, indexForTime, locateJob, moveJob, unassignJob } from "../draft.js";
+import { MONDAY, byId, crewDay, items, job, settings } from "./fixtures.js";
+
+const types = (timeline) => timeline.stops.map((s) => (s.type === "job" ? s.jobId : s.type));
+
+describe("crew durations", () => {
+    it("divides man-hours by people present", () => {
+        expect(workDuration(8 * 60, 4, crewDay("A"), 16 * 60)).toBe(120);
+    });
+    it("stretches when a laborer leaves at noon", () => {
+        expect(workDuration(11 * 60, 4, crewDay("A", MONDAY, { laborers: [["07:00", "12:00"]] }), 16 * 60)).toBe(180);
+    });
+    it("returns null when the work can't finish", () => {
+        expect(workDuration(15 * 60, 8, crewDay("A"), 16 * 60)).toBeNull();
+    });
+});
+
+describe("time helpers", () => {
+    it("expands weekly and dated blackouts", () => {
+        const blackouts = [
+            { kind: "weekly", weekday: 1, start: "08:00", end: "10:00" },
+            { kind: "dates", start: "2026-12-07T14:00", end: "2026-12-07T15:00" },
+            { kind: "dates", start: "2026-12-09", end: "2026-12-09" },
+        ];
+        expect(blackoutIntervals(blackouts, MONDAY)).toEqual([[480, 600], [840, 900]]);
+        expect(blackoutIntervals(blackouts, "2026-12-09")).toEqual([[0, 1440]]);
+    });
+    it("finds the Monday of a week", () => {
+        expect(mondayOf("2026-12-10")).toBe(MONDAY);
+        expect(mondayOf("2026-12-13")).toBe(MONDAY);
+    });
+});
+
+describe("trailer loads", () => {
+    it("keeps same-color jobs that fit on one load", () => {
+        expect(planLoads([job("a"), job("b")], 10, settings)).toHaveLength(1);
+    });
+    it("starts a new load on color change", () => {
+        expect(planLoads([job("a"), job("b", { mulchColor: "black" })], 10, settings)).toHaveLength(2);
+    });
+    it("starts a new load when capacity is exceeded", () => {
+        expect(planLoads([job("a", { mulchYards: 6 }), job("b", { mulchYards: 6 })], 10, settings)).toHaveLength(2);
+    });
+    it("ends a load after a debris job", () => {
+        const debrisFirst = planLoads([job("d", { debrisYards: 3 }), job("c")], 10, settings);
+        const debrisLast = planLoads([job("c"), job("d", { debrisYards: 3 })], 10, settings);
+        expect(debrisFirst).toHaveLength(2);
+        expect(debrisLast).toHaveLength(1);
+    });
+    it("lets delivery jobs ride along without using trailer space", () => {
+        const loads = planLoads([job("a"), job("big", { mulchYards: 20, mulchColor: "black" }), job("b")], 10, settings);
+        expect(loads).toHaveLength(1);
+        expect(loads[0].yards).toBe(10);
+    });
+});
+
+describe("route timeline", () => {
+    it("user example: clean job then debris job on one load, then dump", () => {
+        const jobs = [job("debris", { debrisYards: 3 }), job("clean", { east: 1.5 })];
+        const timeline = buildRouteTimeline({ crewDay: crewDay("A"), items: items("clean", "debris"), jobsById: byId(jobs), settings });
+        expect(types(timeline)).toEqual(["load", "clean", "debris", "dump"]);
+        expect(timeline.violations).toEqual([]);
+    });
+    it("debris first forces a dump and reload in between", () => {
+        const jobs = [job("debris", { debrisYards: 3 }), job("clean", { east: 1.5 })];
+        const timeline = buildRouteTimeline({ crewDay: crewDay("A"), items: items("debris", "clean"), jobsById: byId(jobs), settings });
+        expect(types(timeline)).toEqual(["load", "debris", "yard", "clean"]);
+        expect(timeline.stops[2].actions).toEqual(["dump", "load"]);
+    });
+    it("waits out a customer blackout", () => {
+        const blocked = job("j", { manHours: 2, blackouts: [{ kind: "weekly", weekday: 1, start: "07:00", end: "10:00" }] });
+        const timeline = buildRouteTimeline({ crewDay: crewDay("A"), items: items("j"), jobsById: byId([blocked]), settings });
+        expect(timeline.stops[1].start).toBe(600);
+    });
+    it("respects a pinned start", () => {
+        const timeline = buildRouteTimeline({
+            crewDay: crewDay("A"), items: [{ jobId: "j", pinnedStart: 13 * 60 }], jobsById: byId([job("j", { manHours: 2 })]), settings,
+        });
+        expect(timeline.stops[1].start).toBe(13 * 60);
+    });
+    it("flags under-qualified leads and small trailers", () => {
+        const jobs = [job("lvl", { level: 3 }), job("big", { mulchYards: 11, manHours: 2 })];
+        const timeline = buildRouteTimeline({ crewDay: crewDay("A", MONDAY, { level: 1 }), items: items("lvl", "big"), jobsById: byId(jobs), settings });
+        const codes = timeline.violations.map((v) => v.code);
+        expect(codes).toContain("level");
+        expect(codes).toContain("trailer");
+    });
+    it("warns about morning deliveries but not afternoon ones", () => {
+        const jobsById = byId([job("del", { mulchYards: 20, manHours: 2 })]);
+        const morning = buildRouteTimeline({ crewDay: crewDay("A"), items: items("del"), jobsById, settings });
+        const afternoon = buildRouteTimeline({ crewDay: crewDay("A"), items: [{ jobId: "del", pinnedStart: 13 * 60 }], jobsById, settings });
+        expect(morning.violations.map((v) => v.code)).toEqual(["early-delivery"]);
+        expect(afternoon.violations).toEqual([]);
+    });
+    it("flags overtime", () => {
+        const timeline = buildRouteTimeline({ crewDay: crewDay("A"), items: items("long"), jobsById: byId([job("long", { manHours: 30 })]), settings });
+        expect(timeline.violations.map((v) => v.code)).toContain("overtime");
+    });
+});
+
+describe("week validation", () => {
+    const skid = { id: "skid", name: "Skid steer", quantity: 1, shareable: false };
+
+    it("flags equipment used by two crews on the same day", () => {
+        const jobs = [job("a", { equipment: [skid] }), job("b", { equipment: [skid] })];
+        const crews = [crewDay("A"), crewDay("B")];
+        const draft = { routes: { [crews[0].id]: items("a"), [crews[1].id]: items("b") }, unassigned: [] };
+        const result = validateSchedule({ draft, jobsById: byId(jobs), crewDays: crews, equipment: [skid], settings });
+        expect(result.violations.filter((v) => v.code === "equipment")).toHaveLength(2);
+    });
+
+    it("flags a double-booked GM", () => {
+        const jobs = [job("a", { requiresGM: true }), job("b", { requiresGM: true })];
+        const crews = [crewDay("A"), crewDay("B")];
+        const draft = { routes: { [crews[0].id]: items("a"), [crews[1].id]: items("b") }, unassigned: [] };
+        const result = validateSchedule({ draft, jobsById: byId(jobs), crewDays: crews, equipment: [], settings });
+        expect(result.byJob.a.map((v) => v.code)).toContain("gm");
+    });
+});
+
+describe("draft operations", () => {
+    const crews = [crewDay("A"), crewDay("B")];
+    const solver = {
+        routes: [{ crewDayId: crews[0].id, stops: [{ type: "load" }, { type: "job", jobId: "a", start: 480 }] }],
+        unassigned: [{ jobId: "b", reasons: ["No room"] }],
+    };
+
+    it("builds a draft from solver output with pins", () => {
+        const draft = draftFromSolver(MONDAY, crews, solver);
+        expect(draft.routes[crews[0].id]).toEqual([{ jobId: "a", pinnedStart: 480 }]);
+        expect(draft.unassigned).toEqual(["b"]);
+        expect(draft.reasons.b).toEqual(["No room"]);
+    });
+
+    it("moves and unassigns jobs", () => {
+        let draft = draftFromSolver(MONDAY, crews, solver);
+        draft = moveJob(draft, "b", { crewDayId: crews[1].id });
+        expect(locateJob(draft, "b").crewDayId).toBe(crews[1].id);
+        expect(draft.unassigned).toEqual([]);
+        draft = moveJob(draft, "a", { crewDayId: crews[1].id, index: 0 });
+        expect(draft.routes[crews[1].id].map((i) => i.jobId)).toEqual(["a", "b"]);
+        draft = unassignJob(draft, "a");
+        expect(draft.unassigned).toEqual(["a"]);
+    });
+
+    it("finds the insert index for a dropped time", () => {
+        const timeline = { stops: [{ type: "load" }, { type: "job", jobId: "x", start: 480 }, { type: "job", jobId: "y", start: 720 }] };
+        expect(indexForTime(timeline, "z", 600)).toBe(1);
+        expect(indexForTime(timeline, "z", 900)).toBe(2);
+    });
+});

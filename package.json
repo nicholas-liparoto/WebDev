@@ -7,8 +7,10 @@
   "dependencies": {
     "@types/react": "19.0.0",
     "@types/react-dom": "19.0.0",
+    "date-fns": "^4.1.0",
     "parse": "8.6.2",
     "react": "^19.0.0",
+    "react-big-calendar": "^1.19.4",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.18.4"
   },
@@ -17,12 +19,14 @@
     "loader-utils": "3.2.1",
     "typescript": "5.7.2",
     "vite": "^6.0.0",
+    "vitest": "^3.2.4",
     "webpack": "^5.111.1"
   },
   "scripts": {
     "start": "vite",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   }
 }

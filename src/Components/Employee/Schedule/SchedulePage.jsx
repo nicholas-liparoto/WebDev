@@ -1,0 +1,210 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import EmployeeLayout, { WeekPicker } from "../EmployeeLayout.jsx";
+import { useSchedule } from "../ScheduleContext.jsx";
+import { unassignJob } from "../../../Scheduling/draft.js";
+import { weekDates } from "../../../Scheduling/time.js";
+import WeekGrid from "./WeekGrid.jsx";
+import DayCalendar from "./DayCalendar.jsx";
+import StopEditor from "./StopEditor.jsx";
+import { DRAG_TYPE, JobChip, shortDate } from "./scheduleUi.jsx";
+
+export default function SchedulePage() {
+    const {
+        weekStart, data, jobsById, loading, error, draft, updateDraft, dirty, validation,
+        savedRun, solverInfo, busy, save,
+    } = useSchedule();
+    const [view, setView] = useState("week");
+    const [day, setDay] = useState(weekStart);
+    const [editing, setEditing] = useState(null);
+    const [saveError, setSaveError] = useState("");
+
+    useEffect(() => setDay(weekStart), [weekStart]);
+
+    useEffect(() => {
+        if (!dirty) return undefined;
+        const warn = (e) => {
+            e.preventDefault();
+            e.returnValue = "";
+        };
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [dirty]);
+
+    const onSave = async (finalize) => {
+        setSaveError("");
+        if (finalize && validation.metrics.errors > 0 &&
+            !window.confirm(`This schedule still has ${validation.metrics.errors} problem(s). Finalize anyway?`)) return;
+        try {
+            await save({ finalize });
+        } catch (e) {
+            setSaveError(e.message || "Couldn't save the schedule.");
+        }
+    };
+
+    const ready = data && draft && validation && !loading;
+
+    return (
+        <EmployeeLayout>
+            <div className="employee-page-header">
+                <div>
+                    <p className="dashboard-eyebrow">Mulch routes</p>
+                    <h1>Week schedule</h1>
+                </div>
+                <WeekPicker />
+            </div>
+
+            {error && <p className="auth-error" role="alert">{error}</p>}
+            {loading && <p role="status">Loading week…</p>}
+
+            {ready && (
+                <>
+                    <div className="schedule-toolbar">
+                        <div className="segmented" role="group" aria-label="View">
+                            <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>Week</button>
+                            <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>Day</button>
+                        </div>
+                        {view === "day" && (
+                            <div className="segmented" role="group" aria-label="Day">
+                                {weekDates(weekStart).map((d) => (
+                                    <button key={d} type="button" aria-pressed={day === d} onClick={() => setDay(d)}>{shortDate(d)}</button>
+                                ))}
+                            </div>
+                        )}
+                        <span className="toolbar-spacer" />
+                        <SaveState dirty={dirty} savedRun={savedRun} />
+                        <button type="button" className="secondary-button" disabled={busy === "saving"} onClick={() => onSave(false)}>Save draft</button>
+                        <button type="button" className="primary-button" disabled={busy === "saving"} onClick={() => onSave(true)}>
+                            {busy === "saving" ? "Saving…" : "Finalize"}
+                        </button>
+                    </div>
+                    {saveError && <p className="auth-error" role="alert">{saveError}</p>}
+
+                    <section className="schedule-metrics" aria-label="Schedule summary">
+                        <Metric label="Scheduled" value={validation.metrics.jobsScheduled} />
+                        <Metric label="Unassigned" value={validation.metrics.jobsUnassigned} />
+                        <Metric label="Driving" value={`${Math.round(validation.metrics.driveMinutes / 6) / 10} h`} />
+                        <Metric label="Yard trips" value={validation.metrics.yardVisits} />
+                        <Metric label="Problems" value={validation.metrics.errors} tone={validation.metrics.errors ? "error" : "ok"} />
+                        <Metric label="Warnings" value={validation.metrics.warnings} tone={validation.metrics.warnings ? "warning" : "ok"} />
+                        {solverInfo && <Metric label="Solver" value={solverInfo.status.toLowerCase()} detail={`${solverInfo.metrics.solveSeconds}s`} />}
+                    </section>
+
+                    {!Object.values(draft.routes).some((r) => r.length) && (
+                        <div className="dashboard-empty-state">
+                            <h3>Nothing scheduled yet</h3>
+                            <p>Generate a schedule from the <Link to={`/employee/jobs?week=${weekStart}`}>Jobs page</Link>, or drag unassigned jobs onto a crew.</p>
+                        </div>
+                    )}
+
+                    <div className="schedule-layout">
+                        <div className="schedule-board">
+                            {view === "week" ? (
+                                <WeekGrid
+                                    weekStart={weekStart}
+                                    crewDays={data.crewDays}
+                                    draft={draft}
+                                    validation={validation}
+                                    jobsById={jobsById}
+                                    updateDraft={updateDraft}
+                                    onOpenJob={setEditing}
+                                />
+                            ) : (
+                                <DayCalendar
+                                    date={day}
+                                    crewDays={data.crewDays}
+                                    validation={validation}
+                                    jobsById={jobsById}
+                                    updateDraft={updateDraft}
+                                    onOpenJob={setEditing}
+                                />
+                            )}
+                        </div>
+                        <aside className="schedule-side">
+                            <UnassignedTray draft={draft} jobsById={jobsById} updateDraft={updateDraft} onOpen={setEditing} />
+                            <IssueList violations={validation.violations} jobsById={jobsById} onOpen={setEditing} />
+                        </aside>
+                    </div>
+
+                    {editing && jobsById[editing] && (
+                        <StopEditor
+                            jobId={editing}
+                            draft={draft}
+                            crewDays={data.crewDays}
+                            validation={validation}
+                            jobsById={jobsById}
+                            reasons={draft.reasons[editing]}
+                            updateDraft={updateDraft}
+                            onClose={() => setEditing(null)}
+                        />
+                    )}
+                </>
+            )}
+        </EmployeeLayout>
+    );
+}
+
+function SaveState({ dirty, savedRun }) {
+    if (dirty) return <span className="save-state save-state--dirty">Unsaved changes</span>;
+    if (savedRun) return <span className="save-state">{savedRun.status === "final" ? "Finalized" : "Draft saved"}</span>;
+    return <span className="save-state">Not saved</span>;
+}
+
+function Metric({ label, value, detail, tone = "ok" }) {
+    return (
+        <div className={`metric metric--${tone}`}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+            {detail && <small>{detail}</small>}
+        </div>
+    );
+}
+
+function UnassignedTray({ draft, jobsById, updateDraft, onOpen }) {
+    const [over, setOver] = useState(false);
+    const onDrop = (e) => {
+        e.preventDefault();
+        setOver(false);
+        const jobId = e.dataTransfer.getData(DRAG_TYPE) || e.dataTransfer.getData("text/plain");
+        if (jobId && jobsById[jobId]) updateDraft((d) => unassignJob(d, jobId));
+    };
+    const jobs = draft.unassigned.map((id) => jobsById[id]).filter(Boolean);
+    return (
+        <section
+            className={`dashboard-panel side-panel${over ? " is-over" : ""}`}
+            aria-labelledby="unassigned-title"
+            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+            onDragLeave={() => setOver(false)}
+            onDrop={onDrop}
+        >
+            <h2 id="unassigned-title">Unassigned ({jobs.length})</h2>
+            {!jobs.length && <p className="muted">Every job has a crew. Drag a job here to unassign it.</p>}
+            {jobs.map((job) => (
+                <div key={job.id} className="unassigned-item">
+                    <JobChip job={job} onOpen={onOpen} />
+                    {draft.reasons[job.id] && <p className="muted small">{draft.reasons[job.id].join("; ")}</p>}
+                </div>
+            ))}
+        </section>
+    );
+}
+
+function IssueList({ violations, jobsById, onOpen }) {
+    const sorted = [...violations].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
+    return (
+        <section className="dashboard-panel side-panel" aria-labelledby="issues-title">
+            <h2 id="issues-title">Issues ({violations.length})</h2>
+            {!violations.length && <p className="muted">No problems found.</p>}
+            <ul className="issue-list">
+                {sorted.map((v, i) => (
+                    <li key={i} className={`issue issue--${v.severity}`}>
+                        {v.jobId && jobsById[v.jobId] ? (
+                            <button type="button" className="link-button" onClick={() => onOpen(v.jobId)}>{v.message}</button>
+                        ) : v.message}
+                        <span className="muted small"> · {shortDate(v.date)}</span>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}

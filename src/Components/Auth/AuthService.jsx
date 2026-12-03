@@ -26,3 +26,15 @@ export const checkUser = () => {
 export const logoutUser = () => {
     return Parse.User.logOut();
 };
+
+// true when the signed-in user belongs to the Parse "Employee" role
+export const isEmployee = async () => {
+    const user = Parse.User.current();
+    if (!user?.authenticated()) {
+        return false;
+    }
+    const query = new Parse.Query(Parse.Role);
+    query.equalTo("name", "Employee");
+    query.equalTo("users", user);
+    return Boolean(await query.first());
+};
