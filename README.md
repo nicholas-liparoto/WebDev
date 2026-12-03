@@ -27,8 +27,9 @@ The schema represented by this app has `Customer.email`, `Customer.firstName`,
 future appointments with status `Scheduled` for the next appointment and
 completed appointments ordered by `completedDate` for service history.
 Registration creates a Parse user only and does not create or update a
-`Customer`. The Request a Service feature remains disabled and does not write
-to Back4App.
+`Customer`. The Request a Service feature calls the authenticated
+`createServiceRequest` Cloud Code function and creates only a `ServiceRequest`;
+it does not create an `Appointment`.
 
 Run the focused lookup and registration tests with `npm test`, and create a
 production bundle with `npm run build`.

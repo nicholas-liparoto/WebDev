@@ -48,6 +48,23 @@ export const findCustomerForCurrentUser = async () => {
   }
 };
 
+export const createServiceRequest = async ({ requestedServiceId, description, preferredDate }) => {
+  if (!Parse.User.current()) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  try {
+    return await Parse.Cloud.run("createServiceRequest", {
+      requestedServiceId,
+      description,
+      preferredDate,
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` (${error.message})` : "";
+    throw new Error(`The service request could not be submitted.${detail}`);
+  }
+};
+
 // save a new customer
 export const createCustomer = (firstName, lastName, email, serviceId, preference) => {
   const customer = new Parse.Object("Customer");

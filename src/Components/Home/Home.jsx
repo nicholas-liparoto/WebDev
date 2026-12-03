@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import Parse from "parse";
-import { findCustomerForCurrentUser } from "../../Services/CustomerModel";
+import {
+    createServiceRequest,
+    findCustomerForCurrentUser,
+} from "../../Services/CustomerModel";
+import { getAllServices } from "../../Services/ServiceModel";
 import CustomerChat from "../Chat/CustomerChat.jsx";
 
 function formatAppointmentDate(value) {
@@ -24,9 +28,24 @@ function AppointmentDetails({ appointment, date }) {
 export default function Home() {
     const user = Parse.User.current();
     const [lookup, setLookup] = useState({ status: "loading" });
+    const [services, setServices] = useState([]);
+    const [requestForm, setRequestForm] = useState({
+        requestedServiceId: "",
+        preferredDate: "",
+        description: "",
+    });
+    const [requestState, setRequestState] = useState({ status: "idle", message: "" });
 
     useEffect(() => {
         let isActive = true;
+
+        if (!user) {
+            setLookup({
+                status: "error",
+                message: "Your session has expired or is missing. Please sign in again.",
+            });
+            return;
+        }
 
         findCustomerForCurrentUser()
             .then((result) => {
@@ -40,16 +59,61 @@ export default function Home() {
                 }
             });
 
+        getAllServices()
+            .then((records) => {
+                if (isActive) {
+                    setServices(records);
+                }
+            })
+            .catch((error) => {
+                if (isActive) {
+                    setRequestState({
+                        status: "error",
+                        message: `Could not load available services. ${error.message}`,
+                    });
+                }
+            });
+
         return () => {
             isActive = false;
         };
     }, [user?.id]);
 
     const customer = lookup.status === "matched" ? lookup.customer : null;
-    const nextAppointment = customer?.appointments.next;
+    const service = lookup.service || customer?.service || null;
+    const nextAppointment = lookup.nextAppointment || customer?.appointments?.next || null;
+    const previousAppointment = lookup.previousAppointment || customer?.appointments?.previous || null;
     const firstName = customer?.firstName || user?.get("firstName");
     const lastName = customer?.lastName || user?.get("lastName");
     const customerName = [firstName, lastName].filter(Boolean).join(" ");
+
+    const onRequestChange = (event) => {
+        const { name, value } = event.target;
+        setRequestForm((current) => ({ ...current, [name]: value }));
+    };
+
+    const onRequestSubmit = async (event) => {
+        event.preventDefault();
+        setRequestState({ status: "submitting", message: "" });
+
+        try {
+            await createServiceRequest(requestForm);
+            setRequestForm({
+                requestedServiceId: "",
+                preferredDate: "",
+                description: "",
+            });
+            setRequestState({
+                status: "success",
+                message: "Your service request was submitted successfully.",
+            });
+        } catch (error) {
+            setRequestState({
+                status: "error",
+                message: error.message || "Unable to submit the service request.",
+            });
+        }
+    };
 
     return (
         <main className="customer-dashboard">
@@ -118,7 +182,7 @@ export default function Home() {
                 </article>
                 <article className="dashboard-summary-card">
                     <p>Service on file</p>
-                    <strong>{customer?.service?.name || "—"}</strong>
+                    <strong>{service?.name || "—"}</strong>
                     <span>
                         {customer
                             ? "Existing customer record; not a scheduled appointment"
@@ -137,10 +201,10 @@ export default function Home() {
                             </div>
                             <span className="dashboard-data-badge">Appointments</span>
                         </div>
-                        {customer?.appointments.next ? (
+                        {nextAppointment ? (
                             <AppointmentDetails
-                                appointment={customer.appointments.next}
-                                date={customer.appointments.next.scheduledDate}
+                                appointment={nextAppointment}
+                                date={nextAppointment.scheduledDate}
                             />
                         ) : (
                             <div className="dashboard-empty-state">
@@ -166,10 +230,10 @@ export default function Home() {
                             </div>
                             <span className="dashboard-data-badge">Completed</span>
                         </div>
-                        {customer?.appointments.previous ? (
+                        {previousAppointment ? (
                             <AppointmentDetails
-                                appointment={customer.appointments.previous}
-                                date={customer.appointments.previous.completedDate}
+                                appointment={previousAppointment}
+                                date={previousAppointment.completedDate}
                             />
                         ) : (
                             <div className="dashboard-empty-state dashboard-empty-state--compact">
@@ -194,7 +258,7 @@ export default function Home() {
                                 <h2 id="completed-history-title">Recent completed appointments</h2>
                             </div>
                         </div>
-                        {customer?.appointments.completed.length ? (
+                        {customer?.appointments?.completed?.length ? (
                             <ul className="dashboard-history-list">
                                 {customer.appointments.completed.map((appointment) => (
                                     <li key={appointment.id}>
@@ -233,10 +297,13 @@ export default function Home() {
                         </div>
                         {customer ? (
                             <div className="dashboard-empty-state dashboard-empty-state--compact">
-                                <h3>{customer.service?.name || "No service linked"}</h3>
+                                <h3>{service?.name || "No service linked"}</h3>
                                 {customer.preference && (
                                     <p>Recorded preferred time: {customer.preference}</p>
                                 )}
+                                {service?.description && <p>{service.description}</p>}
+                                {service?.frequency && <p>Frequency: {service.frequency}</p>}
+                                {service?.price != null && <p>Price: ${service.price}</p>}
                                 <p>
                                     This is the service linked to the employee-created customer
                                     record. It is not evidence that a visit has been scheduled or
@@ -258,17 +325,70 @@ export default function Home() {
                 <aside className="dashboard-panel dashboard-request-panel">
                     <p className="dashboard-eyebrow">Need a hand?</p>
                     <h2>Request a service</h2>
-                    <p>
-                        Online service requests are not set up yet. The existing customer-entry
-                        form does not create a request linked to your account.
-                    </p>
-                    <button className="dashboard-request-button" type="button" disabled>
-                        Request a service
-                    </button>
-                    <p className="dashboard-prerequisite">
-                        Contact your service provider to arrange service while this feature is being
-                        set up.
-                    </p>
+                    {customer ? (
+                        <form className="dashboard-request-form" onSubmit={onRequestSubmit}>
+                            <label>
+                                Service
+                                <select
+                                    name="requestedServiceId"
+                                    value={requestForm.requestedServiceId}
+                                    onChange={onRequestChange}
+                                    required
+                                >
+                                    <option value="">Select a service</option>
+                                    {services.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            {item.get("name") || "Unnamed service"}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                Preferred date
+                                <input
+                                    type="datetime-local"
+                                    name="preferredDate"
+                                    value={requestForm.preferredDate}
+                                    onChange={onRequestChange}
+                                    required
+                                />
+                            </label>
+                            <label>
+                                Description
+                                <textarea
+                                    name="description"
+                                    value={requestForm.description}
+                                    onChange={onRequestChange}
+                                    placeholder="Describe the service you need"
+                                    rows="4"
+                                    required
+                                />
+                            </label>
+                            {requestState.status === "success" && (
+                                <p className="dashboard-request-success" role="status">
+                                    {requestState.message}
+                                </p>
+                            )}
+                            {requestState.status === "error" && (
+                                <p className="dashboard-request-error" role="alert">
+                                    {requestState.message}
+                                </p>
+                            )}
+                            <button
+                                className="dashboard-request-button"
+                                type="submit"
+                                disabled={requestState.status === "submitting"}
+                            >
+                                {requestState.status === "submitting"
+                                    ? "Submitting..."
+                                    : "Request a service"}
+                            </button>
+                        </form>
+                    ) : (
+                        <p className="dashboard-prerequisite">
+                            Link a customer record to your account before submitting a service request.
+                        </p>
+                    )}
                 </aside>
             </div>
             <CustomerChat />

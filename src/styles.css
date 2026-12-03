@@ -513,6 +513,64 @@ body {
   margin-bottom: 10px;
 }
 
+.dashboard-request-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.dashboard-request-form label {
+  display: grid;
+  gap: 7px;
+  color: #33483a;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.dashboard-request-form select,
+.dashboard-request-form input,
+.dashboard-request-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #d5ded5;
+  border-radius: 9px;
+  background: #fff;
+  color: #23332b;
+  font: inherit;
+}
+
+.dashboard-request-form select,
+.dashboard-request-form input {
+  min-height: 44px;
+  padding: 0 11px;
+}
+
+.dashboard-request-form textarea {
+  resize: vertical;
+  padding: 10px 11px;
+}
+
+.dashboard-request-success,
+.dashboard-request-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.dashboard-request-success {
+  border: 1px solid #bdd5c1;
+  background: #f1f8f2;
+  color: #326b42;
+}
+
+.dashboard-request-error {
+  border: 1px solid #f0c7c2;
+  background: #fff5f3;
+  color: #9c3329;
+}
+
 .dashboard-request-button {
   width: 100%;
   min-height: 46px;
