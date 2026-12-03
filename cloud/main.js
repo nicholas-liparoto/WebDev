@@ -70,6 +70,30 @@ async function findCustomerForCurrentUser(request) {
   const appointments = await appointmentQuery.find({ useMasterKey: true });
   const now = new Date();
 
+  console.log("findCustomerForCurrentUser: appointment query results", {
+    userId: request.user.id,
+    customerId: customer.id,
+    appointmentCount: appointments.length,
+  });
+  for (const appointment of appointments) {
+    const status = String(appointment.get("status") || "").toLowerCase();
+    const completedDate = appointment.get("completedDate");
+    const customerPointerId = appointment.get("customer")?.id || null;
+
+    console.log("findCustomerForCurrentUser: appointment diagnostic", {
+      appointmentId: appointment.id,
+      status: appointment.get("status") || "",
+      scheduledDate: serializeDate(appointment.get("scheduledDate")),
+      completedDate: serializeDate(completedDate),
+      customerPointerId,
+      completedFilterConditions: {
+        statusMatchesCompleted: status === "completed",
+        completedDateParses: toDate(completedDate) !== null,
+        customerPointerMatchesCurrentCustomer: customerPointerId === customer.id,
+      },
+    });
+  }
+
   const upcoming = appointments
     .filter((appointment) => {
       const status = String(appointment.get("status") || "").toLowerCase();
@@ -94,10 +118,20 @@ async function findCustomerForCurrentUser(request) {
       toDate(second.get("completedDate")).getTime() -
       toDate(first.get("completedDate")).getTime(),
     );
+  console.log("findCustomerForCurrentUser: completed appointment filter", {
+    userId: request.user.id,
+    customerId: customer.id,
+    matchingAppointmentCount: completed.length,
+  });
 
   const nextAppointment = upcoming.length ? serializeAppointment(upcoming[0]) : null;
   const previousAppointment = completed.length ? serializeAppointment(completed[0]) : null;
   const completedAppointments = completed.map(serializeAppointment);
+  console.log("findCustomerForCurrentUser: selected previous appointment", {
+    userId: request.user.id,
+    customerId: customer.id,
+    appointmentId: previousAppointment?.id || null,
+  });
 
   return {
     status: "matched",
