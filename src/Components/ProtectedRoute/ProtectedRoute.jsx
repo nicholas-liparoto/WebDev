@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
-import { checkUser } from "../Auth/AuthService.jsx";
+import { checkUser } from "../Auth/AuthService.js";
 
 const ProtectedRoute = ({ element: Component }) => {
     if (checkUser()) {

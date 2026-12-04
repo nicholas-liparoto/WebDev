@@ -1,5 +1,70 @@
 import Parse from "parse";
 
+export const findCustomerForCurrentUser = async () => {
+  try {
+    const result = await Parse.Cloud.run("findCustomerForCurrentUser");
+    const appointmentIsValid = (appointment) =>
+      appointment === null ||
+      (
+        typeof appointment?.id === "string" &&
+        typeof appointment.status === "string" &&
+        typeof appointment.notes === "string" &&
+        (appointment.scheduledDate === null ||
+          typeof appointment.scheduledDate === "string") &&
+        (appointment.completedDate === null ||
+          typeof appointment.completedDate === "string") &&
+        (appointment.service === null ||
+          typeof appointment.service?.name === "string")
+      );
+
+    if (
+      result?.status === "not-found" ||
+      (result?.status === "duplicate" && result.matchCount >= 2) ||
+      (
+        result?.status === "matched" &&
+        typeof result.customer?.id === "string" &&
+        typeof result.customer.firstName === "string" &&
+        typeof result.customer.lastName === "string" &&
+        typeof result.customer.preference === "string" &&
+        (result.customer.service === null ||
+          typeof result.customer.service?.name === "string") &&
+        appointmentIsValid(result.customer.appointments?.next) &&
+        appointmentIsValid(result.customer.appointments?.previous) &&
+        Array.isArray(result.customer.appointments?.completed) &&
+        result.customer.appointments.completed.every(appointmentIsValid)
+      )
+    ) {
+      return result;
+    }
+
+    throw new Error("The customer lookup returned an invalid response.");
+  } catch (error) {
+    const detail = error instanceof Error ? ` (${error.message})` : "";
+    throw new Error(
+      `Secure customer lookup is unavailable. Deploy the authenticated ` +
+      `findCustomerForCurrentUser Cloud Code function; do not make Customer records ` +
+      `publicly readable.${detail}`,
+    );
+  }
+};
+
+export const createServiceRequest = async ({ requestedServiceId, description, preferredDate }) => {
+  if (!Parse.User.current()) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  try {
+    return await Parse.Cloud.run("createServiceRequest", {
+      requestedServiceId,
+      description,
+      preferredDate,
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? ` (${error.message})` : "";
+    throw new Error(`The service request could not be submitted.${detail}`);
+  }
+};
+
 // save a new customer
 export const createCustomer = (firstName, lastName, email, serviceId, preference) => {
   const customer = new Parse.Object("Customer");

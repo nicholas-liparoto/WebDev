@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
-import { logoutUser } from "../Auth/AuthService.jsx";
+import { logoutUser } from "../Auth/AuthService.js";
 import { useSchedule } from "./ScheduleContext.jsx";
 import { addDays, parseDate } from "../../Scheduling/time.js";
 

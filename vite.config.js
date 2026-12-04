@@ -5,6 +5,10 @@ import path from "path"
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Vitest covers src/; test/ uses Node's built-in runner (node --test)
+  test: {
+    include: ["src/**/*.test.{js,jsx}"],
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

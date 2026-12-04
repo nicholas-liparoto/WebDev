@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { isEmployee } from "../Auth/AuthService.jsx";
+import { isEmployee } from "../Auth/AuthService.js";
 
 // Only lets members of the Parse "Employee" role through. This is a UI guard; the data itself
 // is protected by class-level permissions on Back4App (see scripts/seed.mjs).
