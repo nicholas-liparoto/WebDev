@@ -103,6 +103,7 @@ export function ScheduleProvider({ children }) {
                 unassigned: draft.unassigned,
                 metrics: validation.metrics,
                 finalize,
+                jobs: data.jobs,
             });
             setSavedRun(run);
             setDirty(false);

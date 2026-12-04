@@ -7,6 +7,7 @@ import { hasDebris, trailerYards } from "./jobs.js";
  * contain at most one debris job, which must be last (debris can't sit on top of mulch).
  * A new load starts when the color changes, capacity would be exceeded, or after debris.
  * Delivery jobs carry no trailer mulch, so they join any load.
+ * A job marked `reloadBefore` (where the solver chose to visit the yard) always starts a new load.
  *
  * Returns [{ jobs, yards, color, endsWithDebris }].
  */
@@ -17,7 +18,8 @@ export function planLoads(jobs, capacity, settings) {
         const yards = trailerYards(job, settings);
         const colorClash = yards > 0 && current?.color && current.color !== job.mulchColor;
         const overCapacity = current && current.yards + yards > capacity;
-        if (!current || current.endsWithDebris || colorClash || overCapacity) {
+        const forced = job.reloadBefore && current?.jobs.length > 0;
+        if (!current || current.endsWithDebris || colorClash || overCapacity || forced) {
             current = { jobs: [], yards: 0, color: null, endsWithDebris: false };
             loads.push(current);
         }

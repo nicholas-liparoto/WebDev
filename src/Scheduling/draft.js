@@ -1,5 +1,6 @@
 // Immutable operations on a schedule draft:
-// { weekStart, routes: { [crewDayId]: [{ jobId, pinnedStart }] }, unassigned: [jobId], reasons: { [jobId]: string[] } }
+// { weekStart, routes: { [crewDayId]: [{ jobId, pinnedStart, reloadBefore }] }, unassigned: [jobId], reasons: { [jobId]: string[] } }
+// reloadBefore marks where the solver sent the crew back to the yard, so the app lays loads out the same way.
 
 export function emptyDraft(weekStart, crewDays, jobs) {
     return {
@@ -10,13 +11,24 @@ export function emptyDraft(weekStart, crewDays, jobs) {
     };
 }
 
-/** Turn a solver response into a draft. Solver start times become pins so they're kept. */
+/** Ordered stops (job/yard/load/dump) -> route items, keeping start pins and reload points. */
+export function itemsFromStops(stops) {
+    const items = [];
+    let reload = false;
+    for (const stop of stops) {
+        if (stop.type === "yard") reload = true;
+        if (stop.type !== "job") continue;
+        items.push({ jobId: stop.jobId, pinnedStart: stop.start, reloadBefore: reload });
+        reload = false;
+    }
+    return items;
+}
+
+/** Turn a solver response into a draft. Solver start times and reload points are kept. */
 export function draftFromSolver(weekStart, crewDays, solverResult) {
     const routes = Object.fromEntries(crewDays.map((cd) => [cd.id, []]));
     for (const route of solverResult.routes) {
-        routes[route.crewDayId] = route.stops
-            .filter((s) => s.type === "job")
-            .map((s) => ({ jobId: s.jobId, pinnedStart: s.start }));
+        routes[route.crewDayId] = itemsFromStops(route.stops);
     }
     return {
         weekStart,
@@ -63,13 +75,13 @@ export function unassignJob(draft, jobId) {
     return { ...next, unassigned: [...next.unassigned, jobId] };
 }
 
-/** Drop the pins on one crew's route so jobs flow back-to-back from the morning. */
+/** Drop pins and fixed reload points on one crew's route: jobs run back-to-back, loads re-planned. */
 export function clearPins(draft, crewDayId) {
     return {
         ...draft,
         routes: {
             ...draft.routes,
-            [crewDayId]: draft.routes[crewDayId].map((item) => ({ ...item, pinnedStart: null })),
+            [crewDayId]: draft.routes[crewDayId].map((item) => ({ ...item, pinnedStart: null, reloadBefore: false })),
         },
     };
 }

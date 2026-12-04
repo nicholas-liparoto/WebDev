@@ -45,6 +45,7 @@ export function mapJob(obj, settings = DEFAULT_SETTINGS) {
         equipment: (obj.get("equipment") ?? []).filter(Boolean).map((e) => ({ id: e.id, name: e.get?.("name") ?? "" })),
         earliestDate: obj.get("earliestDate") ?? null,
         notes: obj.get("notes") ?? "",
+        serviceId: obj.get("service")?.id ?? null,
     };
 }
 

@@ -1,6 +1,10 @@
 // Seeds Back4App with the scheduling schema, permissions, an employee login and one demo week.
 //
-//   node --env-file=.env scripts/seed.mjs [--week YYYY-MM-DD]
+//   node --env-file=.env scripts/seed.mjs [--week YYYY-MM-DD] [--demo-customer EMAIL] [--schema-only]
+//
+//   --demo-customer EMAIL  give the Customer linked to that login a demo mulch job this week, so it
+//                          shows up in the customer portal once the week is finalized
+//   --schema-only          only update classes, permissions, role and login (keeps existing data)
 //
 // Needs PARSE_MASTER_KEY in .env (Back4App -> App Settings -> Security & Keys). The master key
 // bypasses all permissions: keep it out of git and never give it a VITE_ prefix.
@@ -87,7 +91,8 @@ const SCHEMA = {
         weekOf: "String", status: "String", customer: ["Pointer", "Customer"], manHours: "Number",
         recommendedTeamSize: "Number", level: "Number", mulchColor: "String", mulchYards: "Number",
         debrisYards: "Number", requiresDelivery: "Boolean", requiresGM: "Boolean", gmMinutes: "Number",
-        equipment: "Array", earliestDate: "String", notes: "String", seeded: "Boolean",
+        equipment: "Array", earliestDate: "String", notes: "String", service: ["Pointer", "Service"],
+        seeded: "Boolean",
     },
     ScheduleRun: { weekStart: "String", status: "String", metrics: "Object" },
     Stop: {
@@ -95,11 +100,24 @@ const SCHEMA = {
         type: "String", sequence: "Number", startMinutes: "Number", endMinutes: "Number", actions: "Array",
         color: "String", yards: "Number",
     },
-    // existing class: only missing fields are added; its permissions are left as they are
+    // existing classes: only missing fields are added
     Customer: { phone: "String", address: "String", location: "GeoPoint", blackouts: "Array", seeded: "Boolean" },
+    Appointment: { job: ["Pointer", "Job"] },
 };
 
-async function ensureClass(className, fields, clp) {
+// how each class's permissions are set: replaced with EMPLOYEE_ONLY, left alone, or the Employee role
+// added on top of whatever is there (the customer portal's Cloud Code uses the master key either way)
+const PERMISSIONS = { Customer: "keep", Appointment: "grant-employee" };
+
+function grantEmployee(clp = {}) {
+    const next = { ...clp };
+    for (const op of ["find", "get", "count", "create", "update", "delete"]) {
+        next[op] = { ...(clp[op] ?? {}), "role:Employee": true };
+    }
+    return next;
+}
+
+async function ensureClass(className, fields, mode) {
     const schema = new Parse.Schema(className);
     let existing = null;
     try {
@@ -107,6 +125,7 @@ async function ensureClass(className, fields, clp) {
     } catch {
         existing = null;
     }
+    const clp = mode === "keep" ? null : mode === "grant-employee" ? grantEmployee(existing?.classLevelPermissions) : EMPLOYEE_ONLY;
     const have = existing?.fields ?? {};
     for (const [name, type] of Object.entries(fields)) {
         if (have[name]) continue;
@@ -149,6 +168,12 @@ async function ensureDispatcher(role) {
 }
 
 async function removeSeeded() {
+    // appointments created for seeded jobs would otherwise linger in the customer portal
+    const seededJobs = await new Parse.Query("Job").equalTo("seeded", true).limit(1000).find(MASTER);
+    if (seededJobs.length) {
+        const appts = await new Parse.Query("Appointment").containedIn("job", seededJobs).limit(1000).find(MASTER);
+        if (appts.length) await Parse.Object.destroyAll(appts, MASTER);
+    }
     for (const className of ["Job", "CrewDay", "Employee", "Trailer", "Equipment", "Customer"]) {
         const rows = await new Parse.Query(className).equalTo("seeded", true).limit(1000).find(MASTER);
         if (rows.length) await Parse.Object.destroyAll(rows, MASTER);
@@ -292,21 +317,65 @@ async function seedWeek() {
     return { crewDays: crewDays.length, jobs: jobs.length };
 }
 
+/** Give the customer behind a portal login one mulch job this week (fills in a map location if missing). */
+async function seedDemoCustomer(email) {
+    const user = await new Parse.Query(Parse.User).equalTo("username", email).first(MASTER)
+        ?? await new Parse.Query(Parse.User).equalTo("email", email).first(MASTER);
+    if (!user) throw new Error(`No login found for ${email}`);
+    const customer = await new Parse.Query("Customer").equalTo("user", user).first(MASTER);
+    if (!customer) throw new Error(`${email} has no Customer record linked to it`);
+
+    if (!customer.get("location")) {
+        customer.set("location", new Parse.GeoPoint(CENTER_LAT + 3 / 69, CENTER_LNG - 2 / 53)); // ~3.5 mi from the yard
+        if (!customer.get("address")) customer.set("address", "Demo address");
+        if (!customer.get("blackouts")) customer.set("blackouts", []);
+        await customer.save(null, MASTER);
+    }
+
+    const old = await new Parse.Query("Job").equalTo("customer", customer).equalTo("weekOf", WEEK).equalTo("seeded", true).find(MASTER);
+    if (old.length) {
+        const appts = await new Parse.Query("Appointment").containedIn("job", old).find(MASTER);
+        if (appts.length) await Parse.Object.destroyAll(appts, MASTER);
+        await Parse.Object.destroyAll(old, MASTER);
+    }
+    const mulch = await new Parse.Query("Service").equalTo("name", "Mulch").first(MASTER);
+    const job = make("Job", {
+        weekOf: WEEK, status: "unscheduled", customer, manHours: 4, recommendedTeamSize: 2, level: 1,
+        mulchColor: "brown", mulchYards: 5, debrisYards: 0, requiresDelivery: false, requiresGM: false,
+        gmMinutes: 30, equipment: [], earliestDate: null, notes: "Portal demo customer",
+        ...(mulch ? { service: mulch } : {}),
+    });
+    await job.save(null, MASTER);
+    return `${customer.get("firstName")} ${customer.get("lastName")}`.trim();
+}
+
 // ---------- run ----------
+
+const schemaOnly = args.includes("--schema-only");
+const demoEmail = argValue("--demo-customer");
 
 console.log("Schema and permissions");
 for (const [className, fields] of Object.entries(SCHEMA)) {
-    await ensureClass(className, fields, className === "Customer" ? null : EMPLOYEE_ONLY);
+    await ensureClass(className, fields, PERMISSIONS[className]);
 }
 console.log("Role and dispatcher login");
 const role = await ensureEmployeeRole();
 const login = await ensureDispatcher(role);
-console.log("Demo data");
-await removeSeeded();
-await seedSettings();
-const counts = await seedWeek();
+
+let summary = "Existing demo data left as is.";
+if (!schemaOnly) {
+    console.log("Demo data");
+    await removeSeeded();
+    await seedSettings();
+    const counts = await seedWeek();
+    summary = `Week of ${WEEK}: ${counts.jobs} jobs, ${counts.crewDays} crew-days.`;
+}
+if (demoEmail) {
+    const name = await seedDemoCustomer(demoEmail);
+    summary += `\nDemo job for ${name} (${demoEmail}) added to the week of ${WEEK}.`;
+}
 
 console.log(`
-Done. Week of ${WEEK}: ${counts.jobs} jobs, ${counts.crewDays} crew-days.
+Done. ${summary}
 Employee login: ${login.email} / ${login.password}
 Open http://localhost:5173/employee/login (with the solver running).`);

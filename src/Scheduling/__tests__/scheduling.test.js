@@ -4,7 +4,7 @@ import { blackoutIntervals, mondayOf } from "../time.js";
 import { planLoads } from "../trailer.js";
 import { buildRouteTimeline } from "../timeline.js";
 import { validateSchedule } from "../validate.js";
-import { draftFromSolver, indexForTime, locateJob, moveJob, unassignJob } from "../draft.js";
+import { draftFromSolver, indexForTime, itemsFromStops, locateJob, moveJob, unassignJob } from "../draft.js";
 import { MONDAY, byId, crewDay, items, job, settings } from "./fixtures.js";
 
 const types = (timeline) => timeline.stops.map((s) => (s.type === "job" ? s.jobId : s.type));
@@ -52,6 +52,10 @@ describe("trailer loads", () => {
         const debrisLast = planLoads([job("c"), job("d", { debrisYards: 3 })], 10, settings);
         expect(debrisFirst).toHaveLength(2);
         expect(debrisLast).toHaveLength(1);
+    });
+    it("reloads where the solver chose to, even if more would have fit", () => {
+        const loads = planLoads([job("a", { mulchYards: 6 }), job("b", { mulchYards: 4, reloadBefore: true }), job("c", { mulchYards: 7 })], 12, settings);
+        expect(loads.map((l) => l.yards)).toEqual([6, 11]);
     });
     it("lets delivery jobs ride along without using trailer space", () => {
         const loads = planLoads([job("a"), job("big", { mulchYards: 20, mulchColor: "black" }), job("b")], 10, settings);
@@ -133,7 +137,7 @@ describe("draft operations", () => {
 
     it("builds a draft from solver output with pins", () => {
         const draft = draftFromSolver(MONDAY, crews, solver);
-        expect(draft.routes[crews[0].id]).toEqual([{ jobId: "a", pinnedStart: 480 }]);
+        expect(draft.routes[crews[0].id]).toEqual([{ jobId: "a", pinnedStart: 480, reloadBefore: false }]);
         expect(draft.unassigned).toEqual(["b"]);
         expect(draft.reasons.b).toEqual(["No room"]);
     });
@@ -147,6 +151,11 @@ describe("draft operations", () => {
         expect(draft.routes[crews[1].id].map((i) => i.jobId)).toEqual(["a", "b"]);
         draft = unassignJob(draft, "a");
         expect(draft.unassigned).toEqual(["a"]);
+    });
+
+    it("keeps the solver's reload points", () => {
+        const stops = [{ type: "load" }, { type: "job", jobId: "a", start: 450 }, { type: "yard" }, { type: "job", jobId: "b", start: 630 }, { type: "job", jobId: "c", start: 765 }];
+        expect(itemsFromStops(stops).map((i) => i.reloadBefore)).toEqual([false, true, false]);
     });
 
     it("finds the insert index for a dropped time", () => {

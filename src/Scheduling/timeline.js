@@ -8,7 +8,8 @@ import { planLoads } from "./trailer.js";
  * may have been edited by hand. Unlike the solver, this never refuses a schedule; it reports
  * problems as violations so the dispatcher can decide.
  *
- * items: [{ jobId, pinnedStart }]  pinnedStart (minutes) is the earliest the job may start.
+ * items: [{ jobId, pinnedStart, reloadBefore }]  pinnedStart (minutes) is the earliest the job may
+ * start; reloadBefore forces a yard visit (reload) right before the job.
  * Returns { stops, violations, driveMinutes, endOfDay }.
  */
 export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
@@ -19,7 +20,11 @@ export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
     const flag = (severity, code, message, jobId = null) =>
         violations.push({ severity, code, message, jobId, crewDayId: crewDay.id, date: crewDay.date });
 
-    const jobs = items.map((item) => ({ ...jobsById[item.jobId], pinnedStart: item.pinnedStart ?? null }));
+    const jobs = items.map((item) => ({
+        ...jobsById[item.jobId],
+        pinnedStart: item.pinnedStart ?? null,
+        reloadBefore: Boolean(item.reloadBefore),
+    }));
     const loads = planLoads(jobs, capacity, settings);
     const stops = [];
     let driveMinutes = 0;

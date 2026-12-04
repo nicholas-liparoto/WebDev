@@ -1,5 +1,6 @@
 import Parse from "parse";
-import { addDays } from "../../../Scheduling/time.js";
+import { addDays, dateAt, formatMinutes } from "../../../Scheduling/time.js";
+import { itemsFromStops } from "../../../Scheduling/draft.js";
 import {
     mapCrewDay,
     mapEquipment,
@@ -56,24 +57,81 @@ async function getSchedule(weekStart) {
     if (!run) return null;
     const query = new Parse.Query("Stop");
     query.equalTo("run", run);
-    query.equalTo("type", "job");
     query.ascending("sequence");
     query.limit(MAX_ROWS);
-    const routes = {};
+    const stopsByCrewDay = {};
     for (const stop of await query.find()) {
         const crewDayId = stop.get("crewDay")?.id;
-        const jobId = stop.get("job")?.id;
-        if (!crewDayId || !jobId) continue;
-        (routes[crewDayId] ??= []).push({ jobId, pinnedStart: stop.get("startMinutes") });
+        if (!crewDayId) continue;
+        (stopsByCrewDay[crewDayId] ??= []).push({
+            type: stop.get("type"),
+            jobId: stop.get("job")?.id,
+            start: stop.get("startMinutes"),
+        });
     }
+    const routes = Object.fromEntries(
+        Object.entries(stopsByCrewDay).map(([id, stops]) => [id, itemsFromStops(stops.filter((s) => s.type !== "job" || s.jobId))]),
+    );
     return { run: mapScheduleRun(run), routes };
+}
+
+function appointmentNotes(job, crewDay, stop) {
+    const parts = [`Mulch: ${job.mulchYards} yd ${job.mulchColor ?? ""}`.trim()];
+    if (job.debrisYards) parts.push("debris haul-away");
+    parts.push(`crew lead ${crewDay.lead.name}`);
+    parts.push(`${formatMinutes(stop.start)}–${formatMinutes(stop.end)}`);
+    return parts.join(" · ");
+}
+
+/**
+ * Mirror finalized jobs into the customer portal's Appointment class: one "scheduled" appointment per
+ * scheduled job (matched on its `job` pointer), and any scheduled appointment for a job that is no
+ * longer on the schedule is removed. Completed appointments are never touched.
+ */
+async function syncAppointments({ jobs, crewDays, timelines }) {
+    const jobsById = Object.fromEntries(jobs.map((j) => [j.id, j]));
+    const existing = await new Parse.Query("Appointment")
+        .containedIn("job", jobs.map((j) => pointer("Job", j.id)))
+        .limit(MAX_ROWS)
+        .find();
+    const byJob = new Map(existing.map((a) => [a.get("job").id, a]));
+
+    const toSave = [];
+    const keep = new Set();
+    for (const crewDay of crewDays) {
+        for (const stop of timelines[crewDay.id].stops) {
+            const job = jobsById[stop.jobId];
+            if (stop.type !== "job" || !job?.customer) continue;
+            let appt = byJob.get(job.id);
+            if (!appt) {
+                appt = new Parse.Object("Appointment");
+                const acl = new Parse.ACL();
+                acl.setRoleReadAccess("Employee", true);
+                acl.setRoleWriteAccess("Employee", true);
+                appt.setACL(acl); // customers read it through the portal's Cloud Code (master key)
+            }
+            appt.set("job", pointer("Job", job.id));
+            appt.set("customer", pointer("Customer", job.customer.id));
+            if (job.serviceId) appt.set("service", pointer("Service", job.serviceId));
+            appt.set("scheduledDate", dateAt(crewDay.date, stop.start));
+            appt.set("status", "scheduled");
+            appt.set("notes", appointmentNotes(job, crewDay, stop));
+            toSave.push(appt);
+            keep.add(job.id);
+        }
+    }
+    const stale = existing.filter((a) => !keep.has(a.get("job").id) && a.get("status") === "scheduled");
+    if (toSave.length) await Parse.Object.saveAll(toSave);
+    if (stale.length) await Parse.Object.destroyAll(stale);
+    return { appointments: toSave.length, removed: stale.length };
 }
 
 /**
  * Replace the week's saved schedule with the laid-out timelines.
- * finalize: also mark scheduled jobs "scheduled" and unassigned ones "unscheduled".
+ * finalize: also mark scheduled jobs "scheduled" and unassigned ones "unscheduled", and publish the
+ * schedule to customers as Appointment records.
  */
-async function saveSchedule({ weekStart, crewDays, timelines, unassigned, metrics, finalize }) {
+async function saveSchedule({ weekStart, crewDays, timelines, unassigned, metrics, finalize, jobs = [] }) {
     const run = (await findRun(weekStart)) ?? new Parse.Object("ScheduleRun");
     run.set("weekStart", weekStart);
     run.set("status", finalize ? "final" : "draft");
@@ -105,11 +163,12 @@ async function saveSchedule({ weekStart, crewDays, timelines, unassigned, metric
 
     if (finalize) {
         const scheduledIds = new Set(stops.filter((s) => s.get("job")).map((s) => s.get("job").id));
-        const jobs = [
+        const statusUpdates = [
             ...[...scheduledIds].map((id) => pointer("Job", id).set("status", "scheduled")),
             ...unassigned.map((id) => pointer("Job", id).set("status", "unscheduled")),
         ];
-        if (jobs.length) await Parse.Object.saveAll(jobs);
+        if (statusUpdates.length) await Parse.Object.saveAll(statusUpdates);
+        await syncAppointments({ jobs, crewDays, timelines });
     }
     return mapScheduleRun(run);
 }
