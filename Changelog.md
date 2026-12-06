@@ -23,6 +23,17 @@ Added Auth and Protected Routes
 - Added Authentication (Register and Login and Logout)
 - Made Home and About pages Protected Routes
 
+[0.5.0] - Unreleased
+Real weeks from Jobber and editable job details
+- `scripts/jobber_export.py` exports a week of jobs from the Jobber quoting app (read-only)
+- `scripts/import-week.mjs` geocodes addresses (Google) and loads jobs, customers and the week's
+  crew roster into Back4App; re-runs keep fields edited in the app
+- Job editor on the Jobs and Schedule pages: mulch, debris, man-hours, team size, level, GM,
+  equipment (including adding new equipment) and customer blackout windows
+- Weekend columns appear when a crew works Saturday or Sunday
+Changed
+- `Customer` class is employee-only (anyone may still create one); the portal reads it through Cloud Code
+
 [0.4.0] - Unreleased
 Added employee scheduling MVP (mulch routes)
 - Employee sign-in restricted to the Parse `Employee` role; `/employee/jobs` and `/employee/schedule`

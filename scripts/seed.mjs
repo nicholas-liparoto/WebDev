@@ -77,8 +77,8 @@ const EMPLOYEE_ONLY = {
 };
 
 const SCHEMA = {
-    Employee: { name: "String", role: "String", level: "Number", user: ["Pointer", "_User"], seeded: "Boolean" },
-    Trailer: { name: "String", capacityYards: "Number", seeded: "Boolean" },
+    Employee: { name: "String", role: "String", level: "Number", user: ["Pointer", "_User"], seeded: "Boolean", source: "String" },
+    Trailer: { name: "String", capacityYards: "Number", seeded: "Boolean", source: "String" },
     Equipment: { name: "String", quantity: "Number", shareable: "Boolean", seeded: "Boolean" },
     Settings: {
         yardLocation: "GeoPoint", loadMinutes: "Number", dumpMinutes: "Number", avgSpeedMph: "Number",
@@ -86,13 +86,13 @@ const SCHEMA = {
         gmTravelBufferMinutes: "Number", maxYardVisitsPerDay: "Number", maxLinkMinutes: "Number",
         timeLimitSeconds: "Number", workers: "Number",
     },
-    CrewDay: { date: "String", lead: ["Pointer", "Employee"], members: "Array", trailer: ["Pointer", "Trailer"], seeded: "Boolean" },
+    CrewDay: { date: "String", lead: ["Pointer", "Employee"], members: "Array", trailer: ["Pointer", "Trailer"], seeded: "Boolean", source: "String" },
     Job: {
         weekOf: "String", status: "String", customer: ["Pointer", "Customer"], manHours: "Number",
         recommendedTeamSize: "Number", level: "Number", mulchColor: "String", mulchYards: "Number",
         debrisYards: "Number", requiresDelivery: "Boolean", requiresGM: "Boolean", gmMinutes: "Number",
         equipment: "Array", earliestDate: "String", notes: "String", service: ["Pointer", "Service"],
-        seeded: "Boolean",
+        seeded: "Boolean", source: "String", sourceId: "String", jobberJobId: "String",
     },
     ScheduleRun: { weekStart: "String", status: "String", metrics: "Object" },
     Stop: {
@@ -101,13 +101,18 @@ const SCHEMA = {
         color: "String", yards: "Number",
     },
     // existing classes: only missing fields are added
-    Customer: { phone: "String", address: "String", location: "GeoPoint", blackouts: "Array", seeded: "Boolean" },
+    Customer: {
+        phone: "String", address: "String", location: "GeoPoint", blackouts: "Array", seeded: "Boolean",
+        source: "String", sourceId: "String",
+    },
     Appointment: { job: ["Pointer", "Job"] },
 };
 
-// how each class's permissions are set: replaced with EMPLOYEE_ONLY, left alone, or the Employee role
-// added on top of whatever is there (the customer portal's Cloud Code uses the master key either way)
-const PERMISSIONS = { Customer: "keep", Appointment: "grant-employee" };
+// How each class's permissions are set (default: replaced with EMPLOYEE_ONLY):
+//   grant-employee   the Employee role is added on top of whatever is there
+//   public-create    employee-only, except anyone may create one (the portal's sign-up form makes
+//                    the Customer record); customers read their own data through master-key Cloud Code
+const PERMISSIONS = { Customer: "public-create", Appointment: "grant-employee" };
 
 function grantEmployee(clp = {}) {
     const next = { ...clp };
@@ -125,7 +130,9 @@ async function ensureClass(className, fields, mode) {
     } catch {
         existing = null;
     }
-    const clp = mode === "keep" ? null : mode === "grant-employee" ? grantEmployee(existing?.classLevelPermissions) : EMPLOYEE_ONLY;
+    const clp = mode === "grant-employee"
+        ? grantEmployee(existing?.classLevelPermissions)
+        : mode === "public-create" ? { ...EMPLOYEE_ONLY, create: { "*": true } } : EMPLOYEE_ONLY;
     const have = existing?.fields ?? {};
     for (const [name, type] of Object.entries(fields)) {
         if (have[name]) continue;
@@ -325,7 +332,8 @@ async function seedDemoCustomer(email) {
     const customer = await new Parse.Query("Customer").equalTo("user", user).first(MASTER);
     if (!customer) throw new Error(`${email} has no Customer record linked to it`);
 
-    if (!customer.get("location")) {
+    // place the demo customer near the yard (again, if it was placed for an older SEED_CENTER)
+    if (!customer.get("location") || customer.get("address") === "Demo address") {
         customer.set("location", new Parse.GeoPoint(CENTER_LAT + 3 / 69, CENTER_LNG - 2 / 53)); // ~3.5 mi from the yard
         if (!customer.get("address")) customer.set("address", "Demo address");
         if (!customer.get("blackouts")) customer.set("blackouts", []);

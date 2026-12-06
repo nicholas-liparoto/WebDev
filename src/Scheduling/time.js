@@ -56,6 +56,12 @@ export function weekDates(weekStart, days = 5) {
     return Array.from({ length: days }, (_, i) => addDays(weekStart, i));
 }
 
+/** Monday–Friday, plus Saturday/Sunday when a crew works that day. */
+export function workDates(weekStart, crewDays = []) {
+    const worked = new Set(crewDays.map((cd) => cd.date));
+    return weekDates(weekStart, 7).filter((d, i) => i < 5 || worked.has(d));
+}
+
 /** A Date for `minutes` past midnight on `dateStr` (for the calendar). */
 export function dateAt(dateStr, minutes) {
     const date = parseDate(dateStr);

@@ -2,14 +2,16 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import EmployeeLayout, { ColorDot, JobBadges, WeekPicker } from "../EmployeeLayout.jsx";
 import { useSchedule } from "../ScheduleContext.jsx";
+import JobEditor from "./JobEditor.jsx";
 import { crewManHours } from "../../../Scheduling/crew.js";
-import { describeBlackout, parseDate, weekDates } from "../../../Scheduling/time.js";
+import { describeBlackout, parseDate, workDates } from "../../../Scheduling/time.js";
 
 const dayHeading = (date) => parseDate(date).toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" });
 
 export default function JobsPage() {
     const { weekStart, data, loading, error, excluded, setExcluded, generate, busy, draft } = useSchedule();
     const [expanded, setExpanded] = useState(null);
+    const [editing, setEditing] = useState(null);
     const [generateError, setGenerateError] = useState("");
     const navigate = useNavigate();
 
@@ -103,6 +105,7 @@ export default function JobsPage() {
                                             <th scope="col">Flags</th>
                                             <th scope="col">Blackouts</th>
                                             <th scope="col">Status</th>
+                                            <th scope="col"><span className="visually-hidden">Edit</span></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -136,11 +139,14 @@ export default function JobsPage() {
                                                         ) : "—"}
                                                     </td>
                                                     <td><span className={`status status--${job.status}`}>{job.status}</span></td>
+                                                    <td>
+                                                        <button type="button" className="link-button" onClick={() => setEditing(job.id)} aria-label={`Edit ${job.customer?.name}`}>Edit</button>
+                                                    </td>
                                                 </tr>
                                                 {expanded === job.id && (
                                                     <tr className="detail-row">
                                                         <td />
-                                                        <td colSpan={10}>
+                                                        <td colSpan={11}>
                                                             <strong>Can't be on the property:</strong>{" "}
                                                             {job.blackouts.map(describeBlackout).join(" · ")}
                                                             {job.notes && <div className="muted">Notes: {job.notes}</div>}
@@ -154,6 +160,7 @@ export default function JobsPage() {
                             </div>
                         )}
                     </section>
+                    {editing && <JobEditor jobId={editing} onClose={() => setEditing(null)} />}
                 </>
             )}
         </EmployeeLayout>
@@ -171,7 +178,7 @@ function Stat({ label, value, detail }) {
 }
 
 function CrewCapacity({ crewDays, weekStart }) {
-    const dates = weekDates(weekStart);
+    const dates = workDates(weekStart, crewDays);
     const leads = [...new Map(crewDays.map((cd) => [cd.lead.id, cd.lead])).values()];
     if (!leads.length) return null;
     return (

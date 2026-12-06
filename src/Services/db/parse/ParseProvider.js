@@ -30,6 +30,45 @@ async function getJobsForWeek(weekStart) {
     return results.map((obj) => mapJob(obj, settings));
 }
 
+// Job fields the dispatcher may edit in the app (everything else comes from Jobber or the solver).
+const EDITABLE_JOB_FIELDS = [
+    "mulchColor", "mulchYards", "debrisYards", "manHours", "recommendedTeamSize", "level",
+    "requiresGM", "gmMinutes", "earliestDate", "notes",
+];
+
+async function fetchJob(id, settings) {
+    const query = new Parse.Query("Job");
+    query.include(["customer", "equipment"]);
+    return mapJob(await query.get(id), settings);
+}
+
+/** Save edits to one job; `equipmentIds` replaces its equipment list. Returns the updated job. */
+async function updateJob(id, patch) {
+    const settings = await getSettings();
+    const obj = pointer("Job", id);
+    for (const key of EDITABLE_JOB_FIELDS) {
+        if (patch[key] !== undefined) obj.set(key, patch[key]);
+    }
+    if (patch.mulchYards !== undefined) obj.set("requiresDelivery", patch.mulchYards > settings.deliveryThresholdYards);
+    if (patch.equipmentIds) obj.set("equipment", patch.equipmentIds.map((eid) => pointer("Equipment", eid)));
+    await obj.save();
+    return fetchJob(id, settings);
+}
+
+/** Blackouts belong to the customer, so every job at that property shares them. */
+async function updateCustomer(id, { blackouts }) {
+    const obj = pointer("Customer", id);
+    obj.set("blackouts", blackouts);
+    await obj.save();
+}
+
+async function createEquipment({ name, quantity, shareable }) {
+    const obj = new Parse.Object("Equipment");
+    obj.set({ name, quantity, shareable: Boolean(shareable) });
+    await obj.save();
+    return mapEquipment(obj);
+}
+
 async function getCrewDaysForWeek(weekStart) {
     const query = new Parse.Query("CrewDay");
     query.greaterThanOrEqualTo("date", weekStart);
@@ -176,8 +215,9 @@ async function saveSchedule({ weekStart, crewDays, timelines, unassigned, metric
 export const parseProvider = {
     name: "parse",
     settings: { get: getSettings },
-    jobs: { forWeek: getJobsForWeek },
+    jobs: { forWeek: getJobsForWeek, update: updateJob },
+    customers: { update: updateCustomer },
     crewDays: { forWeek: getCrewDaysForWeek },
-    equipment: { all: getEquipment },
+    equipment: { all: getEquipment, create: createEquipment },
     schedules: { get: getSchedule, save: saveSchedule },
 };

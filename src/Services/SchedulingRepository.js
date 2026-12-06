@@ -17,3 +17,9 @@ export async function loadWeek(weekStart) {
 export const getSavedSchedule = (weekStart) => db().schedules.get(weekStart);
 
 export const saveSchedule = (payload) => db().schedules.save(payload);
+
+export const updateJob = (id, patch) => db().jobs.update(id, patch);
+
+export const updateCustomerBlackouts = (id, blackouts) => db().customers.update(id, { blackouts });
+
+export const createEquipment = (fields) => db().equipment.create(fields);

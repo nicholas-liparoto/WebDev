@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { clearPins, moveJob } from "../../../Scheduling/draft.js";
-import { formatMinutes, weekDates } from "../../../Scheduling/time.js";
+import { formatMinutes, workDates } from "../../../Scheduling/time.js";
 import { crewManHours } from "../../../Scheduling/crew.js";
 import { DRAG_TYPE, JobChip, shortDate, yardStopText } from "./scheduleUi.jsx";
 
 /** Crews as rows, weekdays as columns. Drag job chips between cells (or onto a chip to go before it). */
 export default function WeekGrid({ weekStart, crewDays, draft, validation, jobsById, updateDraft, onOpenJob }) {
-    const dates = weekDates(weekStart);
+    const dates = workDates(weekStart, crewDays);
     const leads = [...new Map(crewDays.map((cd) => [cd.lead.id, cd.lead])).values()];
     const [over, setOver] = useState(null);
 

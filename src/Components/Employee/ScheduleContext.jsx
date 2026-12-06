@@ -1,5 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { getSavedSchedule, loadWeek, saveSchedule } from "../../Services/SchedulingRepository.js";
+import {
+    createEquipment,
+    getSavedSchedule,
+    loadWeek,
+    saveSchedule,
+    updateCustomerBlackouts,
+    updateJob,
+} from "../../Services/SchedulingRepository.js";
 import { buildSolveRequest, solveWeek } from "../../Scheduling/solverClient.js";
 import { draftFromSolver, emptyDraft } from "../../Scheduling/draft.js";
 import { validateSchedule } from "../../Scheduling/validate.js";
@@ -119,13 +126,41 @@ export function ScheduleProvider({ children }) {
         }
     }, [data, draft, validation, weekStart]);
 
+    /**
+     * Save a job's edited fields and its customer's blackouts, then swap the updated job into the week
+     * so badges, totals and the rule checker refresh without reloading.
+     */
+    const saveJobDetails = useCallback(async (jobId, patch, blackouts) => {
+        const job = jobsById[jobId];
+        const updated = await updateJob(jobId, patch);
+        const customerId = job.customer?.id;
+        const blackoutsChanged = customerId && blackouts && JSON.stringify(blackouts) !== JSON.stringify(job.blackouts);
+        if (blackoutsChanged) await updateCustomerBlackouts(customerId, blackouts);
+        setData((current) => ({
+            ...current,
+            jobs: current.jobs.map((j) => {
+                if (j.id === jobId) return blackoutsChanged ? withBlackouts(updated, blackouts) : updated;
+                // other jobs at the same property share the customer's blackouts
+                return blackoutsChanged && j.customer?.id === customerId ? withBlackouts(j, blackouts) : j;
+            }),
+        }));
+    }, [jobsById]);
+
+    const addEquipment = useCallback(async (fields) => {
+        const created = await createEquipment(fields);
+        setData((current) => ({ ...current, equipment: [...current.equipment, created] }));
+        return created;
+    }, []);
+
     const value = {
         weekStart, setWeekStart, data, jobsById, loading, error, reload: () => load(weekStart),
         draft, updateDraft, dirty, validation, savedRun, solverInfo,
-        excluded, setExcluded, busy, generate, save,
+        excluded, setExcluded, busy, generate, save, saveJobDetails, addEquipment,
     };
     return <ScheduleContext.Provider value={value}>{children}</ScheduleContext.Provider>;
 }
+
+const withBlackouts = (job, blackouts) => ({ ...job, blackouts, customer: { ...job.customer, blackouts } });
 
 function draftFromSaved(weekStart, weekData, savedRoutes) {
     const draft = emptyDraft(weekStart, weekData.crewDays, []);

@@ -42,7 +42,7 @@ export function ColorDot({ color }) {
     return <span className="color-dot" style={{ "--dot": mulchSwatch(color) }} aria-hidden="true" />;
 }
 
-const SWATCHES = { brown: "#7a4f2a", black: "#2b2622", red: "#9c3b2a", natural: "#b08a5a", gold: "#c79a3b" };
+const SWATCHES = { brown: "#7a4f2a", black: "#2b2622", red: "#9c3b2a", natural: "#b08a5a", gold: "#c79a3b", organic: "#5b4a32" };
 export const mulchSwatch = (color) => SWATCHES[color?.toLowerCase()] ?? "#8a8f86";
 
 export default function EmployeeLayout({ children }) {

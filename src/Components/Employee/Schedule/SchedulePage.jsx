@@ -3,10 +3,11 @@ import { Link } from "react-router-dom";
 import EmployeeLayout, { WeekPicker } from "../EmployeeLayout.jsx";
 import { useSchedule } from "../ScheduleContext.jsx";
 import { unassignJob } from "../../../Scheduling/draft.js";
-import { weekDates } from "../../../Scheduling/time.js";
+import { workDates } from "../../../Scheduling/time.js";
 import WeekGrid from "./WeekGrid.jsx";
 import DayCalendar from "./DayCalendar.jsx";
 import StopEditor from "./StopEditor.jsx";
+import JobEditor from "../Jobs/JobEditor.jsx";
 import { DRAG_TYPE, JobChip, shortDate } from "./scheduleUi.jsx";
 
 export default function SchedulePage() {
@@ -17,6 +18,7 @@ export default function SchedulePage() {
     const [view, setView] = useState("week");
     const [day, setDay] = useState(weekStart);
     const [editing, setEditing] = useState(null);
+    const [editingDetails, setEditingDetails] = useState(null);
     const [saveError, setSaveError] = useState("");
 
     useEffect(() => setDay(weekStart), [weekStart]);
@@ -66,7 +68,7 @@ export default function SchedulePage() {
                         </div>
                         {view === "day" && (
                             <div className="segmented" role="group" aria-label="Day">
-                                {weekDates(weekStart).map((d) => (
+                                {workDates(weekStart, data.crewDays).map((d) => (
                                     <button key={d} type="button" aria-pressed={day === d} onClick={() => setDay(d)}>{shortDate(d)}</button>
                                 ))}
                             </div>
@@ -136,7 +138,14 @@ export default function SchedulePage() {
                             reasons={draft.reasons[editing]}
                             updateDraft={updateDraft}
                             onClose={() => setEditing(null)}
+                            onEditJob={(jobId) => {
+                                setEditing(null);
+                                setEditingDetails(jobId);
+                            }}
                         />
+                    )}
+                    {editingDetails && jobsById[editingDetails] && (
+                        <JobEditor jobId={editingDetails} onClose={() => setEditingDetails(null)} />
                     )}
                 </>
             )}

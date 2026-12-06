@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { workDuration } from "../crew.js";
-import { blackoutIntervals, mondayOf } from "../time.js";
+import { blackoutIntervals, mondayOf, workDates } from "../time.js";
 import { planLoads } from "../trailer.js";
 import { buildRouteTimeline } from "../timeline.js";
 import { validateSchedule } from "../validate.js";
@@ -34,6 +34,10 @@ describe("time helpers", () => {
     it("finds the Monday of a week", () => {
         expect(mondayOf("2026-12-10")).toBe(MONDAY);
         expect(mondayOf("2026-12-13")).toBe(MONDAY);
+    });
+    it("shows weekend days only when a crew works them", () => {
+        expect(workDates(MONDAY, [])).toHaveLength(5);
+        expect(workDates(MONDAY, [{ date: "2026-12-12" }])).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"]);
     });
 });
 
