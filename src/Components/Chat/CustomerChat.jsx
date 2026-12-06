@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { askCustomerAssistant } from "../../Services/CustomerModel.js";
+
+const INITIAL_GREETING = "Hi! I'm your landscaping assistant. I can help answer questions about our services, scheduling, billing, and general lawn care. What can I help you with today?";
 
 export default function CustomerChat() {
     const [isOpen, setIsOpen] = useState(false);
     const [draft, setDraft] = useState("");
     const [messages, setMessages] = useState([]);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const isSubmittingRef = useRef(false);
     const launcherRef = useRef(null);
     const dialogRef = useRef(null);
     const inputRef = useRef(null);
@@ -56,19 +61,63 @@ export default function CustomerChat() {
         launcherRef.current?.focus();
     }
 
-    function handleSubmit(event) {
+    function handleClear() {
+        if (!isSubmittingRef.current) {
+            setMessages([]);
+            setDraft("");
+        }
+    }
+
+    async function handleSubmit(event) {
         event.preventDefault();
+        if (isSubmittingRef.current) {
+            return;
+        }
+
         const message = draft.trim();
         if (!message) {
             return;
         }
 
+        isSubmittingRef.current = true;
+        setIsSubmitting(true);
         setMessages((currentMessages) => [
             ...currentMessages,
-            { id: crypto.randomUUID(), text: message }
+            { id: crypto.randomUUID(), role: "user", text: message },
         ]);
         setDraft("");
-        inputRef.current?.focus();
+
+        try {
+            const history = messages
+                .filter((item) => !item.error)
+                .slice(-20)
+                .map(({ role, text }) => ({ role, content: text }));
+            const response = await askCustomerAssistant(message, history);
+            setMessages((currentMessages) => [
+                ...currentMessages,
+                {
+                    id: crypto.randomUUID(),
+                    role: "assistant",
+                    text: response,
+                },
+            ]);
+        } catch (error) {
+            const knownMessage = [
+                "Your session has expired. Please sign in again.",
+                "Conversation history is invalid or too long. Start a new chat to continue.",
+            ].includes(error?.message);
+            const text = knownMessage
+                ? error.message
+                : "Sorry, I'm having trouble answering right now. Please try again in a moment.";
+            setMessages((currentMessages) => [
+                ...currentMessages,
+                { id: crypto.randomUUID(), role: "assistant", text, error: true },
+            ]);
+        } finally {
+            isSubmittingRef.current = false;
+            setIsSubmitting(false);
+            inputRef.current?.focus();
+        }
     }
 
     return (
@@ -97,61 +146,85 @@ export default function CustomerChat() {
                         <header className="customer-chat-header">
                             <div>
                                 <p className="customer-chat-eyebrow">Customer help</p>
-                                <h2 id="customer-chat-title">Chat prototype</h2>
+                                <h2 id="customer-chat-title">Landscaping assistant</h2>
                             </div>
-                            <button
-                                className="customer-chat-close"
-                                type="button"
-                                aria-label="Close chat"
-                                onClick={handleClose}
-                            >
-                                <span aria-hidden="true">&times;</span>
-                            </button>
+                            <div className="customer-chat-actions">
+                                <button
+                                    className="customer-chat-clear"
+                                    type="button"
+                                    onClick={handleClear}
+                                    disabled={messages.length === 0 || isSubmitting}
+                                >
+                                    New chat
+                                </button>
+                                <button
+                                    className="customer-chat-close"
+                                    type="button"
+                                    aria-label="Close chat"
+                                    onClick={handleClose}
+                                >
+                                    <span aria-hidden="true">&times;</span>
+                                </button>
+                            </div>
                         </header>
 
                         <p className="customer-chat-notice" role="status">
-                            Chat isn’t connected yet. No replies are available, and messages
-                            stay only in this page.
+                            Ask about services, scheduling, billing, or lawn care. This chat
+                            cannot complete appointments, payments, or service requests.
                         </p>
 
                         <div
                             className="customer-chat-conversation"
-                            aria-label="Local message preview, not sent"
+                            aria-label="Conversation"
                             aria-live="polite"
                         >
                             <div className="customer-chat-welcome">
-                                <strong>Welcome!</strong>
-                                <p>
-                                    Try the chat controls below. Your text appears here as a
-                                    local preview only; it is not sent to anyone.
-                                </p>
+                                <strong>Landscaping assistant</strong>
+                                <p>{INITIAL_GREETING}</p>
                             </div>
                             {messages.length > 0 && (
                                 <div className="customer-chat-messages">
                                     {messages.map((message) => (
-                                        <article className="customer-chat-message" key={message.id}>
-                                            <span>You · local only</span>
+                                        <article
+                                            className={`customer-chat-message customer-chat-message--${message.role}`}
+                                            key={message.id}
+                                        >
+                                            <span>{message.role === "user" ? "You" : "Assistant"}</span>
                                             <p>{message.text}</p>
                                         </article>
                                     ))}
                                 </div>
                             )}
+                            {isSubmitting && (
+                                <article
+                                    className="customer-chat-message customer-chat-message--assistant"
+                                    role="status"
+                                >
+                                    <span>Assistant</span>
+                                    <p>Thinking...</p>
+                                </article>
+                            )}
                         </div>
 
                         <form className="customer-chat-form" onSubmit={handleSubmit}>
-                            <label htmlFor="customer-chat-input">Message preview</label>
+                            <label htmlFor="customer-chat-input">Question</label>
                             <div className="customer-chat-compose">
                                 <input
                                     ref={inputRef}
                                     id="customer-chat-input"
                                     type="text"
+                                    maxLength={4000}
                                     value={draft}
                                     onChange={(event) => setDraft(event.target.value)}
-                                    placeholder="Type a local message"
+                                    placeholder="Ask a question"
                                     autoComplete="off"
+                                    disabled={isSubmitting}
                                 />
-                                <button type="submit" disabled={!draft.trim()}>
-                                    Send
+                                <button
+                                    type="submit"
+                                    disabled={!draft.trim() || isSubmitting}
+                                >
+                                    {isSubmitting ? "Sending..." : "Send"}
                                 </button>
                             </div>
                         </form>

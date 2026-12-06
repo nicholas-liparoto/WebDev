@@ -48,6 +48,34 @@ export const findCustomerForCurrentUser = async () => {
   }
 };
 
+export const askCustomerAssistant = async (message, history) => {
+  if (!Parse.User.current()) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  if (typeof message !== "string" || !message.trim()) {
+    throw new Error("Please enter a question.");
+  }
+  if (!Array.isArray(history) || history.length > 20) {
+    throw new Error("Conversation history is invalid or too long. Start a new chat to continue.");
+  }
+
+  const result = await Parse.Cloud.run("askCustomerAssistant", {
+    message: message.trim(),
+    history,
+  });
+
+  if (
+    !result ||
+    typeof result !== "object" ||
+    typeof result.response !== "string" ||
+    !result.response.trim()
+  ) {
+    throw new Error("The assistant returned an invalid response.");
+  }
+
+  return result.response.trim();
+};
+
 export const createServiceRequest = async ({ requestedServiceId, description, preferredDate }) => {
   if (!Parse.User.current()) {
     throw new Error("Your session has expired. Please sign in again.");

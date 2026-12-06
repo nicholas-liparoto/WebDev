@@ -108,3 +108,18 @@ Registration creates a Parse user only and does not create or update a
 `Customer`. The Request a Service feature calls the authenticated
 `createServiceRequest` Cloud Code function and creates only a `ServiceRequest`;
 it does not create an `Appointment`.
+
+The customer dashboard's Landscaping assistant calls the authenticated
+`askCustomerAssistant` Cloud Code function. It uses `OPENAI_API_KEY` from the
+Back4App server environment and returns a conversational text response. The
+function does not query or modify Parse data. The project does not include
+verified company FAQ information for service offerings, prices, billing,
+service hours, weather, weekend visits, or contact details, so the assistant
+must not invent those policies.
+
+Deploy the updated `cloud/main.js` through the same Back4App Cloud Code
+deployment process used for the other functions. To test locally, ensure
+`askCustomerAssistant` is deployed and `OPENAI_API_KEY` is configured in
+Back4App, run `npm run dev`, sign in to the customer dashboard, open **Help**,
+and ask a landscaping or customer-support question. Conversation history stays
+in React state for the current page session; **New chat** clears it.

@@ -594,6 +594,7 @@ body {
 
 .customer-chat-launcher,
 .customer-chat-close,
+.customer-chat-clear,
 .customer-chat-compose button {
   font: inherit;
 }
@@ -622,6 +623,7 @@ body {
 
 .customer-chat-launcher:focus-visible,
 .customer-chat-close:focus-visible,
+.customer-chat-clear:focus-visible,
 .customer-chat-compose input:focus-visible,
 .customer-chat-compose button:focus-visible {
   outline: 3px solid #8ab77f;
@@ -674,6 +676,31 @@ body {
   margin: 0;
   color: #1d3024;
   font-size: 1.15rem;
+}
+
+.customer-chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.customer-chat-clear {
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: #2f6840;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.customer-chat-clear:hover:not(:disabled) {
+  color: #255635;
+  text-decoration: underline;
+}
+
+.customer-chat-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .customer-chat-close {
@@ -733,14 +760,20 @@ body {
 }
 
 .customer-chat-messages {
-  display: grid;
-  justify-items: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 10px;
 }
 
 .customer-chat-message {
   background: #e7f0e4;
   overflow-wrap: anywhere;
+}
+
+.customer-chat-message--assistant {
+  align-self: flex-start;
+  background: #f3f7f1;
 }
 
 .customer-chat-message span {
