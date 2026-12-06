@@ -1,6 +1,84 @@
-# WebDev
+# WebDev — Smart Scheduler
 
-To run: `npm install` then `npm run dev`
+Customer portal plus an employee tool that schedules a week of mulch jobs across crews.
+
+## Setup
+
+```bash
+npm install
+cp .env.example .env        # fill in the Back4App keys
+```
+
+## Run
+
+```bash
+npm run dev                 # app at http://localhost:5173
+```
+
+The employee scheduler also needs the solver service running locally — see
+[solver/README.md](solver/README.md).
+
+## Seed demo data (Back4App)
+
+Add `PARSE_MASTER_KEY` to `.env`, then:
+
+```bash
+node --env-file=.env scripts/seed.mjs              # next week
+node --env-file=.env scripts/seed.mjs --week 2026-12-07
+```
+
+This creates the scheduling classes with employee-only permissions, the `Employee` role, a
+dispatcher login (printed at the end), and a demo week: 4 crews × 5 days and 40 jobs.
+
+## Import a real week from Jobber
+
+Jobs come from the Jobber quoting app's database (`../varsity/jobber/quoting_app`, read only); the
+crew roster for the week is a JSON file. Both land in the git-ignored `data/` folder because they
+hold customer names and addresses.
+
+```bash
+# 1. export the week's jobs + line items (uses the quoting app's venv and .env)
+../varsity/jobber/quoting_app/backend/venv/bin/python scripts/jobber_export.py --week 2026-04-20
+# 2. write data/crews-2026-04-20.json (leads with level + trailer size, each day's crews and hours)
+# 3. geocode and load into Back4App (needs GOOGLE_MAPS_API_KEY in .env)
+node --env-file=.env scripts/import-week.mjs --week 2026-04-20
+```
+
+How Jobber fields become scheduler fields (`scripts/lib/jobberMapping.mjs`):
+
+| Scheduler | From Jobber |
+|---|---|
+| Man-hours | the job's `sum_expected_man_hours` |
+| Mulch yards / color | mulch line quantity; color from the line, the quote form, or "N yards of black mulch" |
+| Debris | 0.5 yd per man-hour of cleanout, trimming or removal lines |
+| Team size | the quote's expected crew size |
+| Level, GM, equipment, blackouts | defaults (level 1, none); set them per job with **Edit** on the Jobs page |
+
+Re-running the import refreshes man-hours, yards and addresses but keeps anything edited in the app.
+
+## Test
+
+```bash
+npm test                    # schedule checker (Vitest) + customer lookup/registration (node --test)
+cd solver && uv run pytest  # solver (pytest)
+```
+
+## Employee scheduler
+
+- `/employee/login` — employees only (Parse role `Employee`)
+- `/employee/jobs` — the week's jobs and crew availability; **Generate week schedule**
+- `/employee/schedule` — week grid and per-day calendar; drag to move jobs, click to edit,
+  **Save draft** / **Finalize**
+
+Code map:
+
+| Path | What |
+|---|---|
+| `src/Services/db/` | data provider interface + Parse implementation (plain objects out) |
+| `src/Scheduling/` | browser-side rules: trailer loads, timelines, validation, draft edits, solver client |
+| `solver/` | Python + OR-Tools CP-SAT solver service |
+| `scripts/seed.mjs` | schema, permissions and demo data |
+| `scripts/jobber_export.py`, `scripts/import-week.mjs` | import a real week from Jobber |
 
 ## Customer dashboard data
 
@@ -30,6 +108,3 @@ Registration creates a Parse user only and does not create or update a
 `Customer`. The Request a Service feature calls the authenticated
 `createServiceRequest` Cloud Code function and creates only a `ServiceRequest`;
 it does not create an `Appointment`.
-
-Run the focused lookup and registration tests with `npm test`, and create a
-production bundle with `npm run build`.

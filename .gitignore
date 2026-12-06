@@ -1,2 +1,12 @@
 node_modules/
 dist/
+.env
+.env.local
+solver/.venv/
+__pycache__/
+.pytest_cache/
+*.swp
+*.swo
+
+# exported customer data (names, addresses) and geocode cache
+data/
