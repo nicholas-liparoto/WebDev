@@ -136,10 +136,11 @@ it does not create an `Appointment`.
 The customer dashboard's Landscaping assistant calls the authenticated
 `askCustomerAssistant` Cloud Code function. It uses `OPENAI_API_KEY` from the
 Back4App server environment and returns a conversational text response. The
-function does not query or modify Parse data. The project does not include
-verified company FAQ information for service offerings, prices, billing,
-service hours, weather, weekend visits, or contact details, so the assistant
-must not invent those policies.
+function does not query or modify Parse data. It answers company questions only
+from the verified FAQ (`COMPANY_FAQ` in `cloud/main.js`) and the app notes next
+to it; for anything else (prices, hours, contact details, a specific job) it
+says it doesn't know and suggests contacting the team. Edit `COMPANY_FAQ` and
+redeploy Cloud Code to change what it can answer.
 
 Deploy the updated `cloud/main.js` through the same Back4App Cloud Code
 deployment process used for the other functions. To test locally, ensure
