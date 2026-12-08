@@ -1,6 +1,6 @@
 import { headcount, shift, workDuration } from "./crew.js";
 import { isDelivery, trailerYards, travelMinutes } from "./jobs.js";
-import { NOON, blackoutIntervals, formatMinutes, overlaps } from "./time.js";
+import { NOON, blackoutIntervals, formatMinutes, overlaps, toHHMM } from "./time.js";
 import { planLoads } from "./trailer.js";
 
 /**
@@ -10,7 +10,8 @@ import { planLoads } from "./trailer.js";
  *
  * items: [{ jobId, pinnedStart, reloadBefore }]  pinnedStart (minutes) is the earliest the job may
  * start; reloadBefore forces a yard visit (reload) right before the job.
- * Returns { stops, violations, driveMinutes, endOfDay }.
+ * Returns { stops, violations, driveMinutes, endOfDay, day } where day = { clockIn, depart, clockOut }
+ * (the lead's shop prep, leaving the shop, back at the shop) or null when the crew has no jobs.
  */
 export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
     const [dayStart, dayEnd] = shift(crewDay);
@@ -28,7 +29,8 @@ export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
     const loads = planLoads(jobs, capacity, settings);
     const stops = [];
     let driveMinutes = 0;
-    let t = dayStart;
+    // the lead preps at the shop first; the morning load is part of that
+    let t = dayStart + settings.leadShopMinutes;
     let position = yard;
 
     const drive = (to) => {
@@ -40,11 +42,7 @@ export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
 
     loads.forEach((load, index) => {
         if (index === 0) {
-            stops.push({
-                type: "load", start: t, end: t + settings.loadMinutes,
-                yards: load.yards, color: load.color, actions: load.yards ? ["load"] : [],
-            });
-            t += settings.loadMinutes;
+            stops.push({ type: "load", start: t - settings.leadShopMinutes, end: t, yards: load.yards, color: load.color, actions: load.yards ? ["load"] : [] });
         } else {
             const arrive = t + drive(yard);
             const dump = loads[index - 1].endsWithDebris ? settings.dumpMinutes : 0;
@@ -65,6 +63,7 @@ export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
     });
 
     let endOfDay = t;
+    let day = null;
     if (jobs.length) {
         endOfDay = t + drive(yard);
         if (loads.at(-1).endsWithDebris) {
@@ -74,9 +73,18 @@ export function buildRouteTimeline({ crewDay, items, jobsById, settings }) {
         if (endOfDay > dayEnd) {
             flag("error", "late-return", `Crew gets back to the yard at ${formatMinutes(endOfDay)}, after the lead's shift ends (${formatMinutes(dayEnd)})`);
         }
+        // leave just in time for the first job (a pinned first job means a later departure)
+        const firstJob = stops.find((s) => s.type === "job");
+        const depart = firstJob.start - travelMinutes(yard, jobsById[firstJob.jobId].location, settings);
+        day = { clockIn: depart - settings.leadShopMinutes, depart, clockOut: endOfDay };
+        Object.assign(stops[0], { start: day.clockIn, end: depart });
+        const length = day.clockOut - day.clockIn;
+        if (length > settings.maxDayMinutes) {
+            flag("error", "long-day", `${crewDay.lead.name}'s day is ${toHHMM(length)} h, over the ${settings.maxDayMinutes / 60} h limit`);
+        }
     }
 
-    return { stops, violations, driveMinutes, endOfDay };
+    return { stops, violations, driveMinutes, endOfDay, day };
 }
 
 /** Earliest start at or after `arrive` (and any pin) that fits the crew and avoids blackouts. */

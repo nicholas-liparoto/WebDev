@@ -11,6 +11,12 @@ export const DEFAULT_SETTINGS = {
     gmTravelBufferMinutes: 15,
     maxYardVisitsPerDay: 4,
     maxLinkMinutes: 60,
+    // labor rules (see solver/app/schemas.py Settings)
+    leadShopMinutes: 45,
+    maxDayMinutes: 600,
+    maxDaysPerLead: 4,
+    weeklyTargetHours: 40,
+    weeklyMaxHours: 45,
     timeLimitSeconds: 30,
     workers: 8,
 };

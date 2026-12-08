@@ -16,6 +16,17 @@ export function headcount(crewDay) {
     return crewDay.members.length;
 }
 
+/**
+ * Minutes a crew member is paid for one crew-day. Laborers are on the clock from when the crew
+ * leaves the shop (or when they show up, if later) until it is back; the lead clocks in earlier
+ * for shop prep. day = { clockIn, depart, clockOut }, or null when the crew stays home.
+ */
+export function paidMinutes(member, crewDay, day) {
+    if (!day) return 0;
+    if (member.employeeId === crewDay.lead.id) return day.clockOut - day.clockIn;
+    return Math.max(0, Math.min(day.clockOut, hhmm(member.end)) - Math.max(day.depart, hhmm(member.start)));
+}
+
 /** Total man-hours the roster provides that day. */
 export function crewManHours(crewDay) {
     return crewDay.members.reduce((sum, m) => sum + (hhmm(m.end) - hhmm(m.start)) / 60, 0);

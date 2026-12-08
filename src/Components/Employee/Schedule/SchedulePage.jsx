@@ -125,6 +125,7 @@ export default function SchedulePage() {
                         <aside className="schedule-side">
                             <UnassignedTray draft={draft} jobsById={jobsById} updateDraft={updateDraft} onOpen={setEditing} />
                             <IssueList violations={validation.violations} jobsById={jobsById} onOpen={setEditing} />
+                            <CrewHours hoursByEmployee={validation.metrics.hoursByEmployee} settings={data.settings} />
                         </aside>
                     </div>
 
@@ -198,6 +199,27 @@ function UnassignedTray({ draft, jobsById, updateDraft, onOpen }) {
     );
 }
 
+/** Paid hours per person this week, longest first, against the 40 h target and 45 h limit. */
+function CrewHours({ hoursByEmployee, settings }) {
+    const people = Object.entries(hoursByEmployee).filter(([, p]) => p.hours > 0).sort((a, b) => b[1].hours - a[1].hours);
+    const total = people.reduce((sum, [, p]) => sum + p.hours, 0);
+    const level = (h) => (h > settings.weeklyMaxHours ? "error" : h > settings.weeklyTargetHours ? "warning" : "ok");
+    return (
+        <section className="dashboard-panel side-panel" aria-labelledby="hours-title">
+            <h2 id="hours-title">Paid hours ({total.toFixed(0)} h)</h2>
+            <p className="muted small">Target {settings.weeklyTargetHours} h, limit {settings.weeklyMaxHours} h per person.</p>
+            <ul className="hours-list">
+                {people.map(([id, p]) => (
+                    <li key={id} className={`hours-row hours-row--${level(p.hours)}`}>
+                        <span>{p.name}{p.role === "lead" ? " (lead)" : ""}</span>
+                        <span>{p.hours.toFixed(1)} h · {p.days} d</span>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
 function IssueList({ violations, jobsById, onOpen }) {
     const sorted = [...violations].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
     return (
@@ -210,7 +232,7 @@ function IssueList({ violations, jobsById, onOpen }) {
                         {v.jobId && jobsById[v.jobId] ? (
                             <button type="button" className="link-button" onClick={() => onOpen(v.jobId)}>{v.message}</button>
                         ) : v.message}
-                        <span className="muted small"> · {shortDate(v.date)}</span>
+                        {v.date && <span className="muted small"> · {shortDate(v.date)}</span>}
                     </li>
                 ))}
             </ul>

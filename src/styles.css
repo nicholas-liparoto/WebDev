@@ -1306,6 +1306,10 @@ body {
 }
 
 .side-panel { padding: 16px; }
+.hours-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 0.88rem; }
+.hours-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 6px; }
+.hours-row--warning { background: #fff4dc; }
+.hours-row--error { background: #fde4e1; color: #8c1d18; font-weight: 600; }
 .side-panel h2 { margin: 0 0 10px; font-size: 1rem; }
 .side-panel.is-over { outline: 2px dashed #2f6840; }
 

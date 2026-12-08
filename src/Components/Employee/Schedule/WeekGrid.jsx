@@ -91,7 +91,7 @@ export default function WeekGrid({ weekStart, crewDays, draft, validation, jobsB
                                         )}
                                         {jobStops.length > 0 && (
                                             <div className="cell-foot muted">
-                                                Back {formatMinutes(timeline.endOfDay)} · {timeline.driveMinutes} min driving
+                                                {formatMinutes(timeline.day.clockIn)}–{formatMinutes(timeline.day.clockOut)} ({((timeline.day.clockOut - timeline.day.clockIn) / 60).toFixed(1)} h) · {timeline.driveMinutes} min driving
                                             </div>
                                         )}
                                     </td>

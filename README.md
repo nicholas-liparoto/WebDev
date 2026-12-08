@@ -56,6 +56,29 @@ How Jobber fields become scheduler fields (`scripts/lib/jobberMapping.mjs`):
 
 Re-running the import refreshes man-hours, yards and addresses but keeps anything edited in the app.
 
+To solve a week from the command line and print each crew-day and everyone's paid hours (uses the
+app's own data layer as the dispatcher; saves nothing):
+
+```bash
+node --env-file=.env --import ./scripts/lib/parse-node-hook.mjs scripts/solve-week.mjs --week 2026-04-20
+```
+
+## Labor rules
+
+| Rule | Setting (default) |
+|---|---|
+| Laborers are paid from leaving the shop until the crew is back | — |
+| The lead clocks in earlier for shop prep (includes the morning load) | `leadShopMinutes` (45) |
+| A lead's day, clock-in to clock-out, is at most | `maxDayMinutes` (600) |
+| A lead's crew goes out at most | `maxDaysPerLead` (4) days a week |
+| Hours past this are penalised | `weeklyTargetHours` (40) |
+| Nobody may work more than | `weeklyMaxHours` (45) |
+
+The solver minimises paid person-hours (plus driving and a cost per crew sent out), so it fills
+days and leaves unneeded crew-days empty. It solves in two passes: first fit as much work as
+possible, then keep that many jobs and minimise labor. Override a setting by adding the field to
+the `Settings` row in Back4App.
+
 ## Test
 
 ```bash
@@ -79,6 +102,7 @@ Code map:
 | `solver/` | Python + OR-Tools CP-SAT solver service |
 | `scripts/seed.mjs` | schema, permissions and demo data |
 | `scripts/jobber_export.py`, `scripts/import-week.mjs` | import a real week from Jobber |
+| `scripts/solve-week.mjs` | solve a week from the command line and print paid hours |
 
 ## Customer dashboard data
 
