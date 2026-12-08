@@ -31,7 +31,12 @@ export const findCustomerForCurrentUser = async () => {
         appointmentIsValid(result.customer.appointments?.next) &&
         appointmentIsValid(result.customer.appointments?.previous) &&
         Array.isArray(result.customer.appointments?.completed) &&
-        result.customer.appointments.completed.every(appointmentIsValid)
+        result.customer.appointments.completed.every(appointmentIsValid) &&
+        // pendingJobs is newer than the rest; an older Cloud Code deploy simply omits it
+        (result.customer.pendingJobs === undefined ||
+          (Array.isArray(result.customer.pendingJobs) &&
+            result.customer.pendingJobs.every((job) =>
+              typeof job?.id === "string" && typeof job.weekOf === "string")))
       )
     ) {
       return result;

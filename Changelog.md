@@ -18,6 +18,8 @@ Added
   and solves in two passes (fit the work, then cut labor)
 - Paid-hours panel and clock-in/clock-out times on the schedule
 - `scripts/solve-week.mjs` solves a week from the command line and prints everyone's hours
+- Customer dashboard shows jobs planned for a week but not yet finalized ("Scheduled for the week
+  of …"), with a note that the customer will be notified when the appointment is finalized
 Changed
 - `Customer` class is employee-only (anyone may still create one); the portal reads it through Cloud Code
 - `node_modules` is no longer tracked in git: run `npm install` after pulling

@@ -28,6 +28,39 @@ function serializeAppointment(appointment) {
   };
 }
 
+/** "YYYY-MM-DD" of the Monday of the week containing `date`. */
+function mondayOf(date) {
+  const monday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  return monday.toISOString().slice(0, 10);
+}
+
+/**
+ * The customer's jobs for this week or later that have no appointment yet: the dispatcher has
+ * planned them for a week but hasn't finalized a day and time.
+ */
+async function findPendingJobs(customer, appointments, now) {
+  const jobQuery = new Parse.Query("Job");
+  jobQuery.equalTo("customer", customer);
+  jobQuery.greaterThanOrEqualTo("weekOf", mondayOf(now));
+  jobQuery.include("service");
+  jobQuery.ascending("weekOf");
+  jobQuery.limit(20);
+  const jobs = await jobQuery.find({ useMasterKey: true });
+  const withAppointment = new Set(appointments.map((a) => a.get("job")?.id).filter(Boolean));
+  return jobs
+    .filter((job) => !withAppointment.has(job.id))
+    .map((job) => ({
+      id: job.id,
+      weekOf: job.get("weekOf"),
+      mulchYards: job.get("mulchYards") ?? null,
+      mulchColor: job.get("mulchColor") || "",
+      service: job.get("service")
+        ? { id: job.get("service").id, name: job.get("service").get("name") || "" }
+        : null,
+    }));
+}
+
 async function findCustomerForCurrentUser(request) {
   if (!request.user) {
     throw new Error("Authentication is required.");
@@ -124,6 +157,7 @@ async function findCustomerForCurrentUser(request) {
     matchingAppointmentCount: completed.length,
   });
 
+  const pendingJobs = await findPendingJobs(customer, appointments, now);
   const nextAppointment = upcoming.length ? serializeAppointment(upcoming[0]) : null;
   const previousAppointment = completed.length ? serializeAppointment(completed[0]) : null;
   const completedAppointments = completed.map(serializeAppointment);
@@ -147,6 +181,7 @@ async function findCustomerForCurrentUser(request) {
         previous: previousAppointment,
         completed: completedAppointments,
       },
+      pendingJobs,
     },
     service,
     nextAppointment,

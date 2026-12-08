@@ -25,6 +25,32 @@ function AppointmentDetails({ appointment, date }) {
     );
 }
 
+function formatWeekOf(weekOf) {
+    return new Date(`${weekOf}T12:00:00`).toLocaleDateString(undefined, {
+        month: "long",
+        day: "numeric",
+    });
+}
+
+function describeJob(job) {
+    const mulch = job.mulchYards
+        ? `${job.mulchYards} yd${job.mulchColor ? ` ${job.mulchColor}` : ""} mulch`
+        : "";
+    return [job.service?.name || "Service visit", mulch].filter(Boolean).join(" · ");
+}
+
+/** A job the dispatcher has planned for a week but not yet given a day and time. */
+function PendingJobDetails({ job }) {
+    return (
+        <div className="dashboard-empty-state">
+            <h3>Scheduled for the week of {formatWeekOf(job.weekOf)}</h3>
+            <p>{describeJob(job)}</p>
+            <p>You will be notified when your appointment is finalized.</p>
+            <p>Reach out if there are any days or times that don’t work for you this week.</p>
+        </div>
+    );
+}
+
 export default function Home() {
     const user = Parse.User.current();
     const [lookup, setLookup] = useState({ status: "loading" });
@@ -82,6 +108,8 @@ export default function Home() {
     const customer = lookup.status === "matched" ? lookup.customer : null;
     const service = lookup.service || customer?.service || null;
     const nextAppointment = lookup.nextAppointment || customer?.appointments?.next || null;
+    const pendingJobs = customer?.pendingJobs ?? [];
+    const pendingJob = pendingJobs[0] ?? null;
     const previousAppointment = lookup.previousAppointment || customer?.appointments?.previous || null;
     const firstName = customer?.firstName || user?.get("firstName");
     const lastName = customer?.lastName || user?.get("lastName");
@@ -170,12 +198,16 @@ export default function Home() {
                     <strong>
                         {nextAppointment
                             ? formatAppointmentDate(nextAppointment.scheduledDate)
-                            : "—"}
+                            : pendingJob
+                                ? `Week of ${formatWeekOf(pendingJob.weekOf)}`
+                                : "—"}
                     </strong>
                     <span>
                         {nextAppointment
                             ? nextAppointment.service?.name || "Scheduled"
-                            : customer
+                            : pendingJob
+                                ? "Day and time to be confirmed"
+                                : customer
                                 ? "No future scheduled appointment"
                                 : "No linked customer data"}
                     </span>
@@ -201,12 +233,16 @@ export default function Home() {
                             </div>
                             <span className="dashboard-data-badge">Appointments</span>
                         </div>
-                        {nextAppointment ? (
+                        {nextAppointment && (
                             <AppointmentDetails
                                 appointment={nextAppointment}
                                 date={nextAppointment.scheduledDate}
                             />
-                        ) : (
+                        )}
+                        {pendingJobs.map((job) => (
+                            <PendingJobDetails key={job.id} job={job} />
+                        ))}
+                        {!nextAppointment && !pendingJob && (
                             <div className="dashboard-empty-state">
                                 <h3>
                                     {customer
