@@ -228,11 +228,13 @@ def _solve_in_two_passes(model, scheduled, objective, settings):
     has found room for the big jobs. Pass 2 starts from pass 1's schedule (as a hint), so it can
     only improve on it.
     """
-    first_share = 0.5
+    # Pass 1 may use most of the budget, but stops as soon as every job fits (that's provably
+    # optimal), which is the usual case; pass 2 gets whatever is left, and at least 30%.
+    started = time.perf_counter()
     presence = [x for x, _ in scheduled]
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = settings.workers
-    solver.parameters.max_time_in_seconds = settings.timeLimitSeconds * first_share
+    solver.parameters.max_time_in_seconds = settings.timeLimitSeconds * 0.7
     # big jobs first: small ones can usually be squeezed in around them, not the other way round
     model.Maximize(sum(x * (100 + round(man_hours * 10)) for x, man_hours in scheduled))
     status = solver.Solve(model)
@@ -251,7 +253,8 @@ def _solve_in_two_passes(model, scheduled, objective, settings):
 
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = settings.workers
-    solver.parameters.max_time_in_seconds = settings.timeLimitSeconds * (1 - first_share)
+    remaining = settings.timeLimitSeconds - (time.perf_counter() - started)
+    solver.parameters.max_time_in_seconds = max(remaining, settings.timeLimitSeconds * 0.3)
     return solver, solver.Solve(model)
 
 
