@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 Newest version first.
 
+[0.7.0] - 2026-12-11
+Varsity Mulching branding and code cleanup
+Added
+- Customer assistant answers from a verified company FAQ (in `cloud/main.js`) and says so when a
+  question isn't covered, instead of guessing
+- Test for the customer dashboard's "Scheduled for the week of …" jobs
+- `scripts/copy-week.mjs` copies a week's jobs and crew roster to another week, to replay a real
+  Jobber week as an upcoming one for a demo
+Changed
+- Varsity look across the app, from the Varsity Mulching logo: Graduate (collegiate slab) for
+  headings and big numbers, Inter for body text, the logo's blue, yellow and navy
+- Colours and type sizes are CSS variables at the top of `src/styles.css` (6 sizes instead of 27,
+  one palette instead of about 65 hard-coded colours); numbers line up in tables and stats
+- Fonts are actually loaded now (Google Fonts link in `index.html`)
+- Text boxes, selects and textareas share one style
+- Employee pages share their title bar, week picker and loading/error messages through `EmployeeLayout`
+- Shared helpers replace repeated code: `crewLeads` / `crewDayFor` (`src/Scheduling/crew.js`),
+  `draggedJobId` (`scheduleUi.jsx`), `serviceSummary` (`cloud/main.js`)
+- Comments added to the employee pages and Cloud Code explaining why things work the way they do
+- Jobber import sets the recommended team size from mulch yards instead of the quote's crew size
+Removed
+- Unused early components (`About`, `CustomerForm`, `MainList`) and `createCustomer`: customers no
+  longer create their own Customer records
+Fixed
+- `npm test`: the customer lookup tests' fake Parse query was missing `greaterThanOrEqualTo`,
+  which the week-planned jobs lookup uses
+
 [0.6.0] - 2026-12-08
 Real weeks from Jobber, editable job details and a labor model
 Added

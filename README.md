@@ -51,10 +51,17 @@ How Jobber fields become scheduler fields (`scripts/lib/jobberMapping.mjs`):
 | Man-hours | the job's `sum_expected_man_hours` |
 | Mulch yards / color | mulch line quantity; color from the line, the quote form, or "N yards of black mulch" |
 | Debris | 0.5 yd per man-hour of cleanout, trimming or removal lines |
-| Team size | the quote's expected crew size |
+| Team size | from mulch yards: ≤3 yd → 2, ≤6 → 3, ≤10 → 4, ≤15 → 5, more → 6 |
 | Level, GM, equipment, blackouts | defaults (level 1, none); set them per job with **Edit** on the Jobs page |
 
 Re-running the import refreshes man-hours, yards and addresses but keeps anything edited in the app.
+
+To replay a real week as an upcoming one for a demo, copy its jobs (as edited in the app, reset to
+unscheduled) and crew roster to another Monday. Re-running replaces the earlier copy:
+
+```bash
+node --env-file=.env scripts/copy-week.mjs --from 2026-04-20 --to 2026-12-14
+```
 
 To solve a week from the command line and print each crew-day and everyone's paid hours (uses the
 app's own data layer as the dispatcher; saves nothing):
