@@ -16,11 +16,9 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
-    "loader-utils": "3.2.1",
     "typescript": "5.7.2",
     "vite": "^6.0.0",
-    "vitest": "^3.2.4",
-    "webpack": "^5.111.1"
+    "vitest": "^3.2.4"
   },
   "scripts": {
     "start": "vite",

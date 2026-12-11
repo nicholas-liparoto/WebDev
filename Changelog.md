@@ -27,6 +27,8 @@ Changed
 Removed
 - Unused early components (`About`, `CustomerForm`, `MainList`) and `createCustomer`: customers no
   longer create their own Customer records
+- Leftovers from the original project template: an empty root `styles.css`, Create React App's
+  `public/index.html`, and the unused `webpack` and `loader-utils` dev dependencies
 Fixed
 - `npm test`: the customer lookup tests' fake Parse query was missing `greaterThanOrEqualTo`,
   which the week-planned jobs lookup uses
