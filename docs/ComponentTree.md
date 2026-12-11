@@ -11,12 +11,14 @@ App
     ├── EmployeeLogin        "/employee/login"
     ├── EmployeeRoute (Employee role) → EmployeeArea → ScheduleProvider
     │   ├── JobsPage         "/employee/jobs"
-    │   │   ├── EmployeeLayout, WeekPicker
-    │   │   └── CrewCapacity
+    │   │   ├── EmployeeLayout (title bar, WeekPicker, load errors)
+    │   │   ├── CrewCapacity
+    │   │   └── JobEditor (modal)
     │   └── SchedulePage     "/employee/schedule"
-    │       ├── EmployeeLayout, WeekPicker
+    │       ├── EmployeeLayout (title bar, WeekPicker, load errors)
     │       ├── WeekGrid / DayCalendar
-    │       ├── UnassignedTray, IssueList
-    │       └── StopEditor (modal)
+    │       ├── UnassignedTray, CrewHours, IssueList
+    │       ├── StopEditor (modal)
+    │       └── JobEditor (modal)
     └── Footer (customer pages only)
 ```

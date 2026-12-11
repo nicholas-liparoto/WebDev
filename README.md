@@ -51,10 +51,40 @@ How Jobber fields become scheduler fields (`scripts/lib/jobberMapping.mjs`):
 | Man-hours | the job's `sum_expected_man_hours` |
 | Mulch yards / color | mulch line quantity; color from the line, the quote form, or "N yards of black mulch" |
 | Debris | 0.5 yd per man-hour of cleanout, trimming or removal lines |
-| Team size | the quote's expected crew size |
+| Team size | from mulch yards: ≤3 yd → 2, ≤6 → 3, ≤10 → 4, ≤15 → 5, more → 6 |
 | Level, GM, equipment, blackouts | defaults (level 1, none); set them per job with **Edit** on the Jobs page |
 
 Re-running the import refreshes man-hours, yards and addresses but keeps anything edited in the app.
+
+To replay a real week as an upcoming one for a demo, copy its jobs (as edited in the app, reset to
+unscheduled) and crew roster to another Monday. Re-running replaces the earlier copy:
+
+```bash
+node --env-file=.env scripts/copy-week.mjs --from 2026-04-20 --to 2026-12-14
+```
+
+To solve a week from the command line and print each crew-day and everyone's paid hours (uses the
+app's own data layer as the dispatcher; saves nothing):
+
+```bash
+node --env-file=.env --import ./scripts/lib/parse-node-hook.mjs scripts/solve-week.mjs --week 2026-04-20
+```
+
+## Labor rules
+
+| Rule | Setting (default) |
+|---|---|
+| Laborers are paid from leaving the shop until the crew is back | — |
+| The lead clocks in earlier for shop prep (includes the morning load) | `leadShopMinutes` (45) |
+| A lead's day, clock-in to clock-out, is at most | `maxDayMinutes` (600) |
+| A lead's crew goes out at most | `maxDaysPerLead` (4) days a week |
+| Hours past this are penalised | `weeklyTargetHours` (40) |
+| Nobody may work more than | `weeklyMaxHours` (45) |
+
+The solver minimises paid person-hours (plus driving and a cost per crew sent out), so it fills
+days and leaves unneeded crew-days empty. It solves in two passes: first fit as much work as
+possible, then keep that many jobs and minimise labor. Override a setting by adding the field to
+the `Settings` row in Back4App.
 
 ## Test
 
@@ -79,6 +109,7 @@ Code map:
 | `solver/` | Python + OR-Tools CP-SAT solver service |
 | `scripts/seed.mjs` | schema, permissions and demo data |
 | `scripts/jobber_export.py`, `scripts/import-week.mjs` | import a real week from Jobber |
+| `scripts/solve-week.mjs` | solve a week from the command line and print paid hours |
 
 ## Customer dashboard data
 
@@ -112,10 +143,11 @@ it does not create an `Appointment`.
 The customer dashboard's Landscaping assistant calls the authenticated
 `askCustomerAssistant` Cloud Code function. It uses `OPENAI_API_KEY` from the
 Back4App server environment and returns a conversational text response. The
-function does not query or modify Parse data. The project does not include
-verified company FAQ information for service offerings, prices, billing,
-service hours, weather, weekend visits, or contact details, so the assistant
-must not invent those policies.
+function does not query or modify Parse data. It answers company questions only
+from the verified FAQ (`COMPANY_FAQ` in `cloud/main.js`) and the app notes next
+to it; for anything else (prices, hours, contact details, a specific job) it
+says it doesn't know and suggests contacting the team. Edit `COMPANY_FAQ` and
+redeploy Cloud Code to change what it can answer.
 
 Deploy the updated `cloud/main.js` through the same Back4App Cloud Code
 deployment process used for the other functions. To test locally, ensure

@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { clearPins, moveJob } from "../../../Scheduling/draft.js";
 import { formatMinutes, workDates } from "../../../Scheduling/time.js";
-import { crewManHours } from "../../../Scheduling/crew.js";
-import { DRAG_TYPE, JobChip, shortDate, yardStopText } from "./scheduleUi.jsx";
+import { crewDayFor, crewLeads, crewManHours } from "../../../Scheduling/crew.js";
+import { JobChip, draggedJobId, shortDate, yardStopText } from "./scheduleUi.jsx";
 
 /** Crews as rows, weekdays as columns. Drag job chips between cells (or onto a chip to go before it). */
 export default function WeekGrid({ weekStart, crewDays, draft, validation, jobsById, updateDraft, onOpenJob }) {
     const dates = workDates(weekStart, crewDays);
-    const leads = [...new Map(crewDays.map((cd) => [cd.lead.id, cd.lead])).values()];
-    const [over, setOver] = useState(null);
+    const leads = crewLeads(crewDays);
+    const [over, setOver] = useState(null); // crew-day id being dragged over, for the highlight
 
+    // index: position in that crew's route (undefined = add at the end). Dropping on the grid
+    // clears any fixed start time, since the job's day or order changed and the old time may no
+    // longer fit; the timeline then runs it straight after the previous stop.
     const drop = (e, crewDayId, index) => {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopPropagation(); // a drop on a chip must not also count as a drop on its cell
         setOver(null);
-        const jobId = e.dataTransfer.getData(DRAG_TYPE) || e.dataTransfer.getData("text/plain");
+        const jobId = draggedJobId(e);
         if (!jobId || !jobsById[jobId]) return;
         updateDraft((d) => moveJob(d, jobId, { crewDayId, index, pinnedStart: null }));
     };
@@ -40,8 +43,10 @@ export default function WeekGrid({ weekStart, crewDays, draft, validation, jobsB
                                 <div className="muted">Level {lead.level}</div>
                             </th>
                             {dates.map((date) => {
-                                const cd = crewDays.find((c) => c.date === date && c.lead.id === lead.id);
+                                const cd = crewDayFor(crewDays, lead.id, date);
                                 if (!cd) return <td key={date} className="week-grid-off">Off</td>;
+                                // The timeline is recomputed from the draft on every edit (see validate.js),
+                                // so times, yard stops and problems here are always current.
                                 const timeline = validation.timelines[cd.id];
                                 const hasPins = draft.routes[cd.id]?.some((i) => i.pinnedStart != null);
                                 const jobStops = timeline.stops.filter((s) => s.type === "job");
@@ -67,6 +72,7 @@ export default function WeekGrid({ weekStart, crewDays, draft, validation, jobsB
                                             )}
                                         </div>
                                         {jobStops.length === 0 && <div className="cell-empty">Drop jobs here</div>}
+                                        {/* Dropping on a chip inserts before it; yard stops only show once the crew has work. */}
                                         {timeline.stops.map((stop, i) =>
                                             stop.type === "job" ? (
                                                 <div
@@ -91,7 +97,7 @@ export default function WeekGrid({ weekStart, crewDays, draft, validation, jobsB
                                         )}
                                         {jobStops.length > 0 && (
                                             <div className="cell-foot muted">
-                                                Back {formatMinutes(timeline.endOfDay)} · {timeline.driveMinutes} min driving
+                                                {formatMinutes(timeline.day.clockIn)}–{formatMinutes(timeline.day.clockOut)} ({((timeline.day.clockOut - timeline.day.clockIn) / 60).toFixed(1)} h) · {timeline.driveMinutes} min driving
                                             </div>
                                         )}
                                     </td>

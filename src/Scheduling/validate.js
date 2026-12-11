@@ -1,4 +1,5 @@
 import { buildRouteTimeline } from "./timeline.js";
+import { paidMinutes } from "./crew.js";
 
 /**
  * Lay out and check a whole week's draft (solver output or hand-edited).
@@ -22,6 +23,9 @@ export function validateSchedule({ draft, jobsById, crewDays, equipment, setting
         violations.push(...checkGM(date, dayCrews, timelines, jobsById, settings));
     }
 
+    const labor = weeklyHours(crewDays, timelines, settings);
+    violations.push(...labor.violations);
+
     const byJob = {};
     for (const violation of violations) {
         if (violation.jobId) (byJob[violation.jobId] ??= []).push(violation);
@@ -37,10 +41,47 @@ export function validateSchedule({ draft, jobsById, crewDays, equipment, setting
             jobsUnassigned: draft.unassigned.length,
             driveMinutes: Object.values(timelines).reduce((sum, t) => sum + t.driveMinutes, 0),
             yardVisits: allStops.filter((s) => s.type === "yard" || s.type === "dump").length,
+            paidHours: labor.totalHours,
+            hoursByEmployee: labor.byEmployee,
             errors: violations.filter((v) => v.severity === "error").length,
             warnings: violations.filter((v) => v.severity === "warning").length,
         },
     };
+}
+
+/**
+ * Paid hours per person for the week, plus the weekly limits: over weeklyMaxHours or a lead
+ * working more than maxDaysPerLead days is an error; over weeklyTargetHours is a warning.
+ */
+function weeklyHours(crewDays, timelines, settings) {
+    const byEmployee = {};
+    const leadDays = {};
+    for (const cd of crewDays) {
+        const day = timelines[cd.id].day;
+        if (day) (leadDays[cd.lead.id] ??= { name: cd.lead.name, days: 0 }).days += 1;
+        for (const m of cd.members) {
+            const entry = (byEmployee[m.employeeId] ??= { name: m.name, role: m.role, hours: 0, days: 0 });
+            const minutes = paidMinutes(m, cd, day);
+            entry.hours += minutes / 60;
+            if (minutes > 0) entry.days += 1;
+        }
+    }
+    const violations = [];
+    const flag = (severity, code, message) => violations.push({ severity, code, message, jobId: null, crewDayId: null, date: null });
+    for (const person of Object.values(byEmployee)) {
+        if (person.hours > settings.weeklyMaxHours + 1e-9) {
+            flag("error", "weekly-hours", `${person.name} works ${person.hours.toFixed(1)} h this week (limit ${settings.weeklyMaxHours} h)`);
+        } else if (person.hours > settings.weeklyTargetHours + 1e-9) {
+            flag("warning", "weekly-hours", `${person.name} works ${person.hours.toFixed(1)} h this week (target ${settings.weeklyTargetHours} h)`);
+        }
+    }
+    for (const lead of Object.values(leadDays)) {
+        if (lead.days > settings.maxDaysPerLead) {
+            flag("error", "lead-days", `${lead.name}'s crew is out ${lead.days} days (limit ${settings.maxDaysPerLead})`);
+        }
+    }
+    const totalHours = Object.values(byEmployee).reduce((sum, p) => sum + p.hours, 0);
+    return { byEmployee, totalHours, violations };
 }
 
 /** Non-shareable equipment may be with at most `quantity` crews on a given day. */

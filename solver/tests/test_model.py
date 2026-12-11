@@ -129,6 +129,54 @@ def test_realistic_week_schedules_most_jobs_quickly():
             manHours=round(yards * 0.8 + 1.5, 1), level=rng.choice([1, 1, 2, 3]),
             requiresGM=(i % 6 == 0),
         ))
-    result = solve(request(jobs, crews, timeLimitSeconds=30, workers=8))
+    # a scale test: these crews are rostered 5 days, so lift the 4-day limit
+    result = solve(request(jobs, crews, timeLimitSeconds=30, workers=8, maxDaysPerLead=5))
     assert result.status in ("OPTIMAL", "FEASIBLE")
     assert result.metrics["jobsScheduled"] >= 36
+
+
+# ---------- labor: paid time, day length, days per lead, weekly hours ----------
+
+def test_paid_time_runs_from_leaving_the_shop_and_lead_adds_shop_prep():
+    crew = crew_day("A", laborers=[("07:00", "16:00"), ("12:00", "16:00")])
+    result = solve(request([job("a", manHours=4, east=2)], [crew], leadShopMinutes=45))
+    route = route_for(result, f"A-{MONDAY}")
+    assert route.depart - route.clockIn == 45
+    hours = result.metrics["hoursByEmployee"]
+    assert hours["lead-A"] == (route.clockOut - route.clockIn) / 60
+    assert hours["lab-A-0"] == (route.clockOut - route.depart) / 60
+    # the afternoon laborer isn't needed: the crew is back before noon
+    assert route.clockOut <= 12 * 60 and hours["lab-A-1"] == 0
+
+
+def test_fills_one_crew_instead_of_sending_out_two():
+    jobs = [job("a", manHours=3, east=1), job("b", manHours=3, east=1.5)]
+    result = solve(request(jobs, [crew_day("A"), crew_day("B")]))
+    assert result.metrics["jobsScheduled"] == 2
+    assert len(result.routes) == 1
+
+
+def test_lead_works_at_most_max_days():
+    days = ["2026-12-07", "2026-12-08", "2026-12-09"]
+    crews = [crew_day("A", d) for d in days]
+    jobs = [job(f"j{i}", manHours=10, east=1 + i) for i in range(3)]  # each fills most of a day
+    result = solve(request(jobs, crews, maxDaysPerLead=2))
+    assert len(result.routes) <= 2
+    assert result.metrics["jobsScheduled"] == 2
+
+
+def test_weekly_hour_limit_is_hard():
+    crews = [crew_day("A", MONDAY), crew_day("A", TUESDAY)]
+    jobs = [job("a", manHours=10, east=2), job("b", manHours=10, east=2.5)]  # ~6.5 paid hours each day
+    result = solve(request(jobs, crews, weeklyMaxHours=10, weeklyTargetHours=8))
+    assert result.metrics["jobsScheduled"] == 1
+    assert result.metrics["maxPersonHours"] <= 10
+
+
+def test_lead_day_is_capped_at_max_day_minutes():
+    crew = crew_day("A", start="06:00", end="20:00")  # available 14 h, but the clock stops at 10
+    result = solve(request([job("long", manHours=22, east=1)], [crew], maxDayMinutes=600))
+    assert result.metrics["jobsScheduled"] == 0
+    result = solve(request([job("fits", manHours=14, east=1)], [crew], maxDayMinutes=600))
+    route = route_for(result, f"A-{MONDAY}")
+    assert route.clockOut - route.clockIn <= 600

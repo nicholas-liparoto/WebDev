@@ -168,3 +168,44 @@ describe("draft operations", () => {
         expect(indexForTime(timeline, "z", 900)).toBe(2);
     });
 });
+
+describe("labor rules", () => {
+    const week = (jobs, crews, routes) =>
+        validateSchedule({ draft: { routes, unassigned: [] }, jobsById: byId(jobs), crewDays: crews, equipment: [], settings });
+
+    it("pays laborers from leaving the shop and adds the lead's shop prep", () => {
+        const crew = crewDay("A", MONDAY, { laborers: [["07:00", "16:00"], ["13:00", "16:00"]] });
+        const result = week([job("a", { east: 2 })], [crew], { [crew.id]: items("a") });
+        const { day } = result.timelines[crew.id];
+        expect(day.depart - day.clockIn).toBe(settings.leadShopMinutes);
+        const hours = result.metrics.hoursByEmployee;
+        expect(hours["lead-A"].hours).toBeCloseTo((day.clockOut - day.clockIn) / 60);
+        expect(hours["lab-A-0"].hours).toBeCloseTo((day.clockOut - day.depart) / 60);
+        expect(hours["lab-A-1"].hours).toBe(0); // back before 1 PM
+    });
+
+    it("flags a lead day longer than 10 hours", () => {
+        const crew = crewDay("A", MONDAY, { start: "06:00", end: "20:00" });
+        const result = week([job("a", { manHours: 22 })], [crew], { [crew.id]: items("a") });
+        expect(result.violations.map((v) => v.code)).toContain("long-day");
+    });
+
+    it("errors past 45 hours or a fifth day, and warns past the 40-hour target", () => {
+        const dates = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"];
+        const crews = dates.map((d) => crewDay("A", d, { start: "06:00", end: "20:00" }));
+        const jobs = dates.map((_, i) => job(`j${i}`, { manHours: 18 })); // ~9.8 h lead days
+        const routes = Object.fromEntries(crews.map((cd, i) => [cd.id, items(`j${i}`)]));
+        const five = week(jobs, crews, routes).violations;
+        expect(five.some((v) => v.code === "weekly-hours" && v.severity === "error")).toBe(true); // ~49 h
+        expect(five.some((v) => v.code === "lead-days")).toBe(true);
+
+        const four = Object.fromEntries(crews.slice(0, 4).map((cd, i) => [cd.id, items(`j${i}`)]));
+        const fourDays = week(jobs, crews, four).violations; // ~39 h
+        expect(fourDays.some((v) => v.code === "lead-days" || v.code === "weekly-hours")).toBe(false);
+        const strict = validateSchedule({
+            draft: { routes: four, unassigned: [] }, jobsById: byId(jobs), crewDays: crews, equipment: [],
+            settings: { ...settings, weeklyTargetHours: 35 },
+        });
+        expect(strict.violations.some((v) => v.code === "weekly-hours" && v.severity === "warning")).toBe(true);
+    });
+});

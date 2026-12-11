@@ -1,12 +1,19 @@
+// Small pieces shared by the week grid, day calendar, side panels and stop editor.
 import { ColorDot, JobBadges } from "../EmployeeLayout.jsx";
 import { formatMinutes, parseDate } from "../../../Scheduling/time.js";
 
-export const DRAG_TYPE = "application/x-job-id";
+// Job chips carry the job id under our own type so drops ignore unrelated drags (text, files).
+// It is also set as text/plain, because some browsers only hand back standard types on drop.
+const DRAG_TYPE = "application/x-job-id";
+
+/** The job id carried by a drop event, or "" when the drag wasn't a job chip. */
+export const draggedJobId = (e) => e.dataTransfer.getData(DRAG_TYPE) || e.dataTransfer.getData("text/plain");
 
 export const shortDate = (date) => parseDate(date).toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" });
 
 export const crewDayLabel = (cd) => `${shortDate(cd.date)} · ${cd.lead.name} (L${cd.lead.level}, ${cd.trailer.capacityYards} yd)`;
 
+/** Worst problem on a job, used to colour its chip: any error -> "error", else any -> "warning". */
 export function severityOf(violations = []) {
     if (violations.some((v) => v.severity === "error")) return "error";
     if (violations.length) return "warning";
@@ -22,6 +29,7 @@ export function yardStopText(stop) {
     return `Yard: ${parts.join(", ") || "stop"}`;
 }
 
+/** Draggable button for one job; click opens the stop editor. Problems show in the tooltip. */
 export function JobChip({ job, stop, violations, onOpen, draggable = true, compact = false }) {
     const severity = severityOf(violations);
     const onDragStart = (e) => {

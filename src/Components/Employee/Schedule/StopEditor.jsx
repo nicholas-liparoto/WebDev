@@ -13,6 +13,8 @@ export default function StopEditor({ jobId, draft, crewDays, validation, jobsByI
     const [crewDayId, setCrewDayId] = useState(location?.crewDayId ?? crewDays[0]?.id ?? "");
     const [time, setTime] = useState(location?.item.pinnedStart != null ? toHHMM(location.item.pinnedStart) : "");
 
+    // Where the job goes in the route: by its new start time if one is set; otherwise it keeps its
+    // place on the same crew, or goes to the end of a different crew's route.
     const apply = (e) => {
         e.preventDefault();
         const pinnedStart = time ? hhmm(time) : null;

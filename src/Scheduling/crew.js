@@ -16,6 +16,17 @@ export function headcount(crewDay) {
     return crewDay.members.length;
 }
 
+/**
+ * Minutes a crew member is paid for one crew-day. Laborers are on the clock from when the crew
+ * leaves the shop (or when they show up, if later) until it is back; the lead clocks in earlier
+ * for shop prep. day = { clockIn, depart, clockOut }, or null when the crew stays home.
+ */
+export function paidMinutes(member, crewDay, day) {
+    if (!day) return 0;
+    if (member.employeeId === crewDay.lead.id) return day.clockOut - day.clockIn;
+    return Math.max(0, Math.min(day.clockOut, hhmm(member.end)) - Math.max(day.depart, hhmm(member.start)));
+}
+
 /** Total man-hours the roster provides that day. */
 export function crewManHours(crewDay) {
     return crewDay.members.reduce((sum, m) => sum + (hhmm(m.end) - hhmm(m.start)) / 60, 0);
@@ -46,4 +57,17 @@ export function workDuration(start, manHours, crewDay, dayEnd) {
         t = next;
     }
     return t > dayEnd ? null : t - start;
+}
+
+// Grid helpers shared by the Jobs page (crew availability) and the Schedule page (week grid),
+// which both lay the week out as one row per lead and one column per day.
+
+/** Each lead once, in the order their first crew-day appears. */
+export function crewLeads(crewDays) {
+    return [...new Map(crewDays.map((cd) => [cd.lead.id, cd.lead])).values()];
+}
+
+/** The crew-day a lead runs on `date`, or undefined when that lead is off. */
+export function crewDayFor(crewDays, leadId, date) {
+    return crewDays.find((cd) => cd.date === date && cd.lead.id === leadId);
 }

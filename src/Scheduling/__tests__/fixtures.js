@@ -2,7 +2,6 @@ import { DEFAULT_SETTINGS } from "../jobs.js";
 
 export const YARD = { lat: 40, lng: -83 };
 export const MONDAY = "2026-12-07";
-export const TUESDAY = "2026-12-08";
 export const settings = { ...DEFAULT_SETTINGS, yard: YARD };
 
 export function job(id, { east = 1, north = 0, ...fields } = {}) {

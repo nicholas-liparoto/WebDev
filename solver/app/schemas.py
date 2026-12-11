@@ -90,6 +90,13 @@ class Settings(BaseModel):
     gmTravelBufferMinutes: int = 15
     maxYardVisitsPerDay: int = 4
     maxLinkMinutes: int = 60
+    # Labor rules. Crew members are paid from when the crew leaves the shop until it is back;
+    # the lead also clocks in `leadShopMinutes` earlier to get the trucks ready.
+    leadShopMinutes: int = 45
+    maxDayMinutes: int = 600  # the lead's clock-in to clock-out
+    maxDaysPerLead: int = 4
+    weeklyTargetHours: float = 40  # soft: hours past this are penalised
+    weeklyMaxHours: float = 45  # hard limit per person
     timeLimitSeconds: float = 30
     workers: int = 8
 
@@ -117,6 +124,9 @@ class Route(BaseModel):
     date: str
     stops: list[Stop]
     driveMinutes: int
+    clockIn: int  # the lead arrives at the shop
+    depart: int  # the crew leaves the shop
+    clockOut: int  # the crew is back at the shop
 
 
 class Unassigned(BaseModel):

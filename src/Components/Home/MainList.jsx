@@ -1,3 +1,5 @@
+// Not used in Feature 6 production: kept from an earlier course feature.
+// Nothing imports this list now; the customer dashboard replaced it.
 const MainList = ({ existingCustomers }) => {
   return (
     <div>
