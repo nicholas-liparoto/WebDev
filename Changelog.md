@@ -25,8 +25,6 @@ Changed
 - Comments added to the employee pages and Cloud Code explaining why things work the way they do
 - Jobber import sets the recommended team size from mulch yards instead of the quote's crew size
 Removed
-- Unused early components (`About`, `CustomerForm`, `MainList`) and `createCustomer`: customers no
-  longer create their own Customer records
 - Leftovers from the original project template: an empty root `styles.css`, Create React App's
   `public/index.html`, and the unused `webpack` and `loader-utils` dev dependencies
 Fixed
