@@ -99,6 +99,8 @@ export const createServiceRequest = async ({ requestedServiceId, description, pr
 };
 
 // save a new customer
+// Not used in Feature 6 production: kept from an earlier course feature.
+// Only the unused CustomerForm calls this.
 export const createCustomer = (firstName, lastName, email, serviceId, preference) => {
   const customer = new Parse.Object("Customer");
   customer.set("firstName", firstName);

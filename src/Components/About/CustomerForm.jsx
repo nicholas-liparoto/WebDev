@@ -1,3 +1,5 @@
+// Not used in Feature 6 production: kept from an earlier course feature.
+// Only the unused About page renders this form.
 import {
     useState,
     useEffect
