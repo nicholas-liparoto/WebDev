@@ -64,6 +64,15 @@ export function splitName(full) {
     return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
 }
 
+/** Recommended crew size from mulch yards: small jobs get 2-3 people, big ones 5-6. */
+export function teamSizeForYards(yards) {
+    if (yards <= 3) return 2;
+    if (yards <= 6) return 3;
+    if (yards <= 10) return 4;
+    if (yards <= 15) return 5;
+    return 6;
+}
+
 /**
  * Scheduler Job fields derived from Jobber. Fields the dispatcher sets in the app (level, GM,
  * equipment, blackouts) get neutral defaults here and are never overwritten on re-import.
@@ -78,7 +87,7 @@ export function toSchedulerJob(job, { deliveryThresholdYards = 12 } = {}) {
         requiresDelivery: yards > deliveryThresholdYards,
         mulchColor: mulchColor(job),
         debrisYards: debrisYards(job),
-        recommendedTeamSize: Number(job.expected_crew_size) || 2,
+        recommendedTeamSize: teamSizeForYards(yards),
         notes: serviceSummary(job),
     };
 }

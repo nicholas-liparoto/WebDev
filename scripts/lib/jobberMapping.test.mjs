@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { debrisYards, isDebrisWork, mulchColor, splitName, toSchedulerJob } from "./jobberMapping.mjs";
+import { debrisYards, isDebrisWork, mulchColor, splitName, teamSizeForYards, toSchedulerJob } from "./jobberMapping.mjs";
 
 const line = (fields) => ({ category: "other", name: "", description: null, quantity: 1, expected_man_hours: 0, mulch_color: null, ...fields });
 
@@ -53,6 +53,10 @@ describe("Jobber -> scheduler job", () => {
         const onLine = job({ lineItems: [line({ category: "mulch", mulch_color: "Black", description: "5 yards of brown mulch" })] });
         expect(mulchColor(onLine)).toBe("black");
         expect(mulchColor(job({ input_snapshot: null, lineItems: [line({ category: "mulch" })] }))).toBeNull();
+    });
+
+    it("sizes the recommended team from mulch yards", () => {
+        expect([1, 3, 4, 6, 7, 10, 11, 15, 16, 21].map(teamSizeForYards)).toEqual([2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
     });
 
     it("splits names with stray spaces", () => {
