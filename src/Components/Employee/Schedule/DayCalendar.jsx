@@ -21,6 +21,8 @@ export default function DayCalendar({ date, crewDays, validation, jobsById, upda
         [dayCrews],
     );
 
+    // Calendar events: every job, plus yard stops (load, reload, dump) for crews that have jobs.
+    // A crew with no work has a single "leave yard" stop, which is hidden.
     const events = useMemo(
         () =>
             dayCrews.flatMap((cd) =>
@@ -30,7 +32,7 @@ export default function DayCalendar({ date, crewDays, validation, jobsById, upda
                         id: stop.jobId ?? `${cd.id}-yard-${i}`,
                         title: stop.type === "job" ? jobsById[stop.jobId]?.customer?.name ?? stop.jobId : yardStopText(stop),
                         start: dateAt(date, stop.start),
-                        end: dateAt(date, Math.max(stop.end, stop.start + 5)),
+                        end: dateAt(date, Math.max(stop.end, stop.start + 5)), // keep zero-length stops visible
                         resourceId: cd.id,
                         stop,
                     })),
@@ -38,6 +40,8 @@ export default function DayCalendar({ date, crewDays, validation, jobsById, upda
         [dayCrews, validation, jobsById, date],
     );
 
+    // A job dropped on the calendar is pinned to the dropped time (and crew column, if it changed),
+    // and placed in the route order where that time falls. Yard stops can't be dragged.
     const onEventDrop = ({ event, start, resourceId }) => {
         if (event.stop.type !== "job") return;
         const target = resourceId ?? event.resourceId;
@@ -50,6 +54,7 @@ export default function DayCalendar({ date, crewDays, validation, jobsById, upda
         return <div className="dashboard-empty-state"><h3>No crews working this day</h3></div>;
     }
 
+    // Visible hours: 6 am to 7 pm.
     const min = parseDate(date);
     min.setHours(6);
     const max = parseDate(date);
@@ -60,7 +65,7 @@ export default function DayCalendar({ date, crewDays, validation, jobsById, upda
             <DnDCalendar
                 localizer={localizer}
                 date={parseDate(date)}
-                onNavigate={() => {}}
+                onNavigate={() => {}} // the date and view are controlled by the page, not the calendar
                 view="day"
                 views={["day"]}
                 onView={() => {}}

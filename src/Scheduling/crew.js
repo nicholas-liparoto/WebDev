@@ -58,3 +58,16 @@ export function workDuration(start, manHours, crewDay, dayEnd) {
     }
     return t > dayEnd ? null : t - start;
 }
+
+// Grid helpers shared by the Jobs page (crew availability) and the Schedule page (week grid),
+// which both lay the week out as one row per lead and one column per day.
+
+/** Each lead once, in the order their first crew-day appears. */
+export function crewLeads(crewDays) {
+    return [...new Map(crewDays.map((cd) => [cd.lead.id, cd.lead])).values()];
+}
+
+/** The crew-day a lead runs on `date`, or undefined when that lead is off. */
+export function crewDayFor(crewDays, leadId, date) {
+    return crewDays.find((cd) => cd.date === date && cd.lead.id === leadId);
+}

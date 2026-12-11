@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import EmployeeLayout, { WeekPicker } from "../EmployeeLayout.jsx";
+import EmployeeLayout from "../EmployeeLayout.jsx";
 import { useSchedule } from "../ScheduleContext.jsx";
 import { unassignJob } from "../../../Scheduling/draft.js";
 import { workDates } from "../../../Scheduling/time.js";
@@ -8,11 +8,16 @@ import WeekGrid from "./WeekGrid.jsx";
 import DayCalendar from "./DayCalendar.jsx";
 import StopEditor from "./StopEditor.jsx";
 import JobEditor from "../Jobs/JobEditor.jsx";
-import { DRAG_TYPE, JobChip, shortDate } from "./scheduleUi.jsx";
+import { JobChip, draggedJobId, shortDate } from "./scheduleUi.jsx";
 
+/**
+ * The working schedule for the week: a week grid (crews x days) or a per-day calendar, where the
+ * dispatcher drags jobs around, plus side panels for metrics, unassigned jobs, paid hours and
+ * rule problems. Edits change a local draft; nothing reaches the database until Save or Finalize.
+ */
 export default function SchedulePage() {
     const {
-        weekStart, data, jobsById, loading, error, draft, updateDraft, dirty, validation,
+        weekStart, data, jobsById, loading, draft, updateDraft, dirty, validation,
         savedRun, solverInfo, busy, save,
     } = useSchedule();
     const [view, setView] = useState("week");
@@ -21,8 +26,10 @@ export default function SchedulePage() {
     const [editingDetails, setEditingDetails] = useState(null);
     const [saveError, setSaveError] = useState("");
 
+    // Day view starts on Monday again whenever the week changes.
     useEffect(() => setDay(weekStart), [weekStart]);
 
+    // Warn before closing or reloading the tab with unsaved edits.
     useEffect(() => {
         if (!dirty) return undefined;
         const warn = (e) => {
@@ -33,6 +40,8 @@ export default function SchedulePage() {
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty]);
 
+    // finalize = publish to customers (creates their appointments); otherwise save as a draft.
+    // Finalizing with rule problems is allowed, since the dispatcher may know better, but needs a confirm.
     const onSave = async (finalize) => {
         setSaveError("");
         if (finalize && validation.metrics.errors > 0 &&
@@ -47,18 +56,7 @@ export default function SchedulePage() {
     const ready = data && draft && validation && !loading;
 
     return (
-        <EmployeeLayout>
-            <div className="employee-page-header">
-                <div>
-                    <p className="dashboard-eyebrow">Mulch routes</p>
-                    <h1>Week schedule</h1>
-                </div>
-                <WeekPicker />
-            </div>
-
-            {error && <p className="auth-error" role="alert">{error}</p>}
-            {loading && <p role="status">Loading week…</p>}
-
+        <EmployeeLayout title="Week schedule">
             {ready && (
                 <>
                     <div className="schedule-toolbar">
@@ -154,12 +152,14 @@ export default function SchedulePage() {
     );
 }
 
+/** Whether the draft on screen matches what's saved. */
 function SaveState({ dirty, savedRun }) {
     if (dirty) return <span className="save-state save-state--dirty">Unsaved changes</span>;
     if (savedRun) return <span className="save-state">{savedRun.status === "final" ? "Finalized" : "Draft saved"}</span>;
     return <span className="save-state">Not saved</span>;
 }
 
+/** One number in the metrics row; tone colours it ("ok", "warning" or "error"). */
 function Metric({ label, value, detail, tone = "ok" }) {
     return (
         <div className={`metric metric--${tone}`}>
@@ -170,12 +170,16 @@ function Metric({ label, value, detail, tone = "ok" }) {
     );
 }
 
+/**
+ * Jobs with no crew. The solver lists why it couldn't place each one (draft.reasons); dropping a
+ * scheduled job here takes it off its route.
+ */
 function UnassignedTray({ draft, jobsById, updateDraft, onOpen }) {
     const [over, setOver] = useState(false);
     const onDrop = (e) => {
         e.preventDefault();
         setOver(false);
-        const jobId = e.dataTransfer.getData(DRAG_TYPE) || e.dataTransfer.getData("text/plain");
+        const jobId = draggedJobId(e);
         if (jobId && jobsById[jobId]) updateDraft((d) => unassignJob(d, jobId));
     };
     const jobs = draft.unassigned.map((id) => jobsById[id]).filter(Boolean);
@@ -220,6 +224,7 @@ function CrewHours({ hoursByEmployee, settings }) {
     );
 }
 
+/** Every rule problem in the week, errors first; a problem tied to a job opens that job. */
 function IssueList({ violations, jobsById, onOpen }) {
     const sorted = [...violations].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
     return (

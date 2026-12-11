@@ -1,22 +1,27 @@
 import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import EmployeeLayout, { ColorDot, JobBadges, WeekPicker } from "../EmployeeLayout.jsx";
+import EmployeeLayout, { ColorDot, JobBadges } from "../EmployeeLayout.jsx";
 import { useSchedule } from "../ScheduleContext.jsx";
 import JobEditor from "./JobEditor.jsx";
-import { crewManHours } from "../../../Scheduling/crew.js";
-import { describeBlackout, parseDate, workDates } from "../../../Scheduling/time.js";
+import { crewDayFor, crewLeads, crewManHours } from "../../../Scheduling/crew.js";
+import { describeBlackout, workDates } from "../../../Scheduling/time.js";
+import { shortDate } from "../Schedule/scheduleUi.jsx";
 
-const dayHeading = (date) => parseDate(date).toLocaleDateString(undefined, { weekday: "short", month: "numeric", day: "numeric" });
-
+/**
+ * The week's inputs before scheduling: totals, who is working which day, and every job with the
+ * fields the solver reads. The dispatcher can edit a job, leave jobs out, then generate the schedule.
+ */
 export default function JobsPage() {
-    const { weekStart, data, loading, error, excluded, setExcluded, generate, busy, draft } = useSchedule();
-    const [expanded, setExpanded] = useState(null);
-    const [editing, setEditing] = useState(null);
+    const { weekStart, data, loading, excluded, setExcluded, generate, busy, draft } = useSchedule();
+    const [expanded, setExpanded] = useState(null); // job whose blackout details are open
+    const [editing, setEditing] = useState(null); // job open in the editor
     const [generateError, setGenerateError] = useState("");
     const navigate = useNavigate();
 
     const jobs = useMemo(() => [...(data?.jobs ?? [])].sort((a, b) => (a.customer?.name ?? "").localeCompare(b.customer?.name ?? "")), [data]);
     const included = jobs.filter((j) => !excluded.has(j.id));
+    // Demand (included jobs) vs supply (crew man-hours), so an over-full week shows before solving.
+    // Delivery jobs are left out of the yard total: the supplier brings that mulch, not our trailers.
     const totals = useMemo(() => ({
         manHours: included.reduce((s, j) => s + j.manHours, 0),
         crewHours: (data?.crewDays ?? []).reduce((s, cd) => s + crewManHours(cd), 0),
@@ -24,12 +29,15 @@ export default function JobsPage() {
         deliveries: included.filter((j) => j.requiresDelivery).length,
     }), [included, data]);
 
+    // Excluded jobs live in shared state, so the choice survives switching to the Schedule page.
     const toggle = (id) => setExcluded((current) => {
         const next = new Set(current);
         next.has(id) ? next.delete(id) : next.add(id);
         return next;
     });
 
+    // Run the solver for the included jobs and open the result. Replacing an existing schedule
+    // throws away hand edits, so ask first.
     const onGenerate = async () => {
         setGenerateError("");
         const scheduledCount = draft ? Object.values(draft.routes).flat().length : 0;
@@ -43,18 +51,7 @@ export default function JobsPage() {
     };
 
     return (
-        <EmployeeLayout>
-            <div className="employee-page-header">
-                <div>
-                    <p className="dashboard-eyebrow">Mulch routes</p>
-                    <h1>Jobs for the week</h1>
-                </div>
-                <WeekPicker />
-            </div>
-
-            {error && <p className="auth-error" role="alert">{error}</p>}
-            {loading && <p role="status">Loading week…</p>}
-
+        <EmployeeLayout title="Jobs for the week">
             {data && !loading && (
                 <>
                     <section className="employee-summary" aria-label="Week totals">
@@ -167,6 +164,7 @@ export default function JobsPage() {
     );
 }
 
+/** One of the week-total cards at the top of the page. */
 function Stat({ label, value, detail }) {
     return (
         <article className="dashboard-summary-card employee-stat">
@@ -177,9 +175,10 @@ function Stat({ label, value, detail }) {
     );
 }
 
+/** Man-hours, headcount and trailer size for each lead on each working day. */
 function CrewCapacity({ crewDays, weekStart }) {
     const dates = workDates(weekStart, crewDays);
-    const leads = [...new Map(crewDays.map((cd) => [cd.lead.id, cd.lead])).values()];
+    const leads = crewLeads(crewDays);
     if (!leads.length) return null;
     return (
         <section className="dashboard-panel" aria-labelledby="crew-capacity-title">
@@ -191,7 +190,7 @@ function CrewCapacity({ crewDays, weekStart }) {
                     <thead>
                         <tr>
                             <th scope="col">Lead</th>
-                            {dates.map((d) => <th scope="col" key={d}>{dayHeading(d)}</th>)}
+                            {dates.map((d) => <th scope="col" key={d}>{shortDate(d)}</th>)}
                         </tr>
                     </thead>
                     <tbody>
@@ -199,7 +198,7 @@ function CrewCapacity({ crewDays, weekStart }) {
                             <tr key={lead.id}>
                                 <th scope="row">{lead.name} <span className="muted">L{lead.level}</span></th>
                                 {dates.map((d) => {
-                                    const cd = crewDays.find((c) => c.date === d && c.lead.id === lead.id);
+                                    const cd = crewDayFor(crewDays, lead.id, d);
                                     return (
                                         <td key={d}>
                                             {cd ? (

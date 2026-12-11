@@ -1,11 +1,18 @@
-function serializeDate(value) {
-  if (!value) {
-    return null;
-  }
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
+/*
+ * Back4App Cloud Code for the customer portal.
+ *
+ * The browser never reads Customer, Appointment or Job directly (those classes are employee-only).
+ * Instead a signed-in customer calls these functions, which run with the master key and return
+ * only that customer's own data:
+ *   - findCustomerForCurrentUser: dashboard data (profile, appointments, weeks planned)
+ *   - createServiceRequest:       the "Request a service" form
+ *   - askCustomerAssistant:       the help chat, answered by OpenAI from a fixed company FAQ
+ *
+ * Deploy by uploading this file in the Back4App dashboard (Cloud Code > main.js).
+ * test/customer-lookup.test.js runs it against a fake Parse.Query.
+ */
 
+/** A Date from a Date or date string; null when missing or unparseable. */
 function toDate(value) {
   if (!value) {
     return null;
@@ -14,17 +21,24 @@ function toDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** ISO string for the JSON response (Parse returns Date objects), or null. */
+function serializeDate(value) {
+  return toDate(value)?.toISOString() ?? null;
+}
+
+/** The { id, name } of a Service pointer, as the dashboard shows it; null when unset. */
+function serviceSummary(service) {
+  return service ? { id: service.id, name: service.get("name") || "" } : null;
+}
+
 function serializeAppointment(appointment) {
-  const service = appointment.get("service");
   return {
     id: appointment.id,
     status: appointment.get("status") || "",
     scheduledDate: serializeDate(appointment.get("scheduledDate")),
     completedDate: serializeDate(appointment.get("completedDate")),
     notes: appointment.get("notes") || "",
-    service: service
-      ? { id: service.id, name: service.get("name") || "" }
-      : null,
+    service: serviceSummary(appointment.get("service")),
   };
 }
 
@@ -55,17 +69,24 @@ async function findPendingJobs(customer, appointments, now) {
       weekOf: job.get("weekOf"),
       mulchYards: job.get("mulchYards") ?? null,
       mulchColor: job.get("mulchColor") || "",
-      service: job.get("service")
-        ? { id: job.get("service").id, name: job.get("service").get("name") || "" }
-        : null,
+      service: serviceSummary(job.get("service")),
     }));
 }
 
+/**
+ * Everything the customer dashboard shows for the signed-in user.
+ *
+ * A Customer is linked to a login only through its `user` pointer, never by matching email, so one
+ * person can't see another's record by registering with their address. Returns
+ * { status: "not-found" } or { status: "duplicate" } when the link is missing or ambiguous, so the
+ * dashboard can explain the problem instead of guessing which record is theirs.
+ */
 async function findCustomerForCurrentUser(request) {
   if (!request.user) {
     throw new Error("Authentication is required.");
   }
 
+  // limit(2) is enough to tell "exactly one" from "more than one".
   const customerQuery = new Parse.Query("Customer");
   customerQuery.equalTo("user", request.user);
   customerQuery.include("service");
@@ -103,6 +124,7 @@ async function findCustomerForCurrentUser(request) {
   const appointments = await appointmentQuery.find({ useMasterKey: true });
   const now = new Date();
 
+  // Diagnostics for the Back4App logs: why an appointment did or didn't count as completed.
   console.log("findCustomerForCurrentUser: appointment query results", {
     userId: request.user.id,
     customerId: customer.id,
@@ -127,6 +149,7 @@ async function findCustomerForCurrentUser(request) {
     });
   }
 
+  // Upcoming: scheduled and still in the future, soonest first.
   const upcoming = appointments
     .filter((appointment) => {
       const status = String(appointment.get("status") || "").toLowerCase();
@@ -140,6 +163,7 @@ async function findCustomerForCurrentUser(request) {
       toDate(second.get("scheduledDate")).getTime(),
     );
 
+  // Service history: completed with a completion date, newest first.
   const completed = appointments
     .filter((appointment) => {
       const status = String(appointment.get("status") || "").toLowerCase();
@@ -191,6 +215,10 @@ async function findCustomerForCurrentUser(request) {
 
 Parse.Cloud.define("findCustomerForCurrentUser", findCustomerForCurrentUser);
 
+/**
+ * Saves the dashboard's "Request a service" form as a ServiceRequest with status "new" for the
+ * office to review. Every field is checked here too, since a request can be sent without the form.
+ */
 async function createServiceRequest(request) {
   if (!request.user) {
     throw new Error("Authentication is required.");
@@ -302,10 +330,15 @@ const CUSTOMER_ASSISTANT_INSTRUCTIONS = [
   "Politely redirect unrelated questions to landscaping and customer support.",
 ].join("\n");
 
+// Caps on what a customer can send, to keep OpenAI cost and prompt size bounded.
 const MAX_CUSTOMER_MESSAGE_LENGTH = 4000;
 const MAX_CONVERSATION_MESSAGES = 20;
 const MAX_CONVERSATION_CHARACTERS = 12000;
 
+/**
+ * POST to the OpenAI Responses API with Node's built-in https module, giving up
+ * after 30 s. Resolves { statusCode, body } for any HTTP status; rejects only on network failure.
+ */
 function requestOpenAI(apiKey, payload) {
   return import("node:https").then(({ request }) => new Promise((resolve, reject) => {
     let timedOut = false;
@@ -360,6 +393,11 @@ function requestOpenAI(apiKey, payload) {
   }));
 }
 
+/**
+ * Answers one help-chat message. The browser keeps the conversation and sends it back each time
+ * as `history`; it is validated strictly (only user/assistant turns, bounded size) so a client
+ * can't inject its own system instructions. The OpenAI key stays server-side in OPENAI_API_KEY.
+ */
 async function askCustomerAssistant(request) {
   if (!request.user) {
     throw new Error("Authentication is required.");
@@ -444,6 +482,7 @@ async function askCustomerAssistant(request) {
     throw new Error("OpenAI did not complete the response.");
   }
 
+  // Newer responses carry output_text; otherwise take the first assistant text part.
   let outputText = response.output_text;
   if (typeof outputText !== "string") {
     for (const item of Array.isArray(response.output) ? response.output : []) {
