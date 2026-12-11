@@ -7,11 +7,15 @@ import { createUser } from "../src/Components/Auth/AuthService.js";
 
 const cloudCode = await readFile(new URL("../cloud/main.js", import.meta.url), "utf8");
 
-function registerLookup({ customers = [], appointments = [] }) {
+// Fake Parse.Query over in-memory records, so the Cloud Code runs without a Back4App server.
+// Supports only the query methods cloud/main.js uses; add one here if the Cloud Code starts
+// calling a new one, or the lookup tests fail with "... is not a function".
+function registerLookup({ customers = [], appointments = [], jobs = [] }) {
   let lookup;
+  const recordsByClass = { Customer: customers, Appointment: appointments, Job: jobs };
   class Query {
     constructor(className) {
-      this.records = className === "Customer" ? customers : appointments;
+      this.records = recordsByClass[className] ?? [];
       this.filters = [];
     }
 
@@ -28,6 +32,12 @@ function registerLookup({ customers = [], appointments = [] }) {
 
     greaterThan(field, value) {
       this.filters.push((record) => new Date(record[field]) > value);
+      return this;
+    }
+
+    // Job.weekOf is a "YYYY-MM-DD" string, and those compare correctly as text.
+    greaterThanOrEqualTo(field, value) {
+      this.filters.push((record) => record[field] !== undefined && record[field] >= value);
       return this;
     }
 
@@ -209,6 +219,35 @@ test("linked customer with no appointments gets empty appointment data", async (
     previous: null,
     completed: [],
   });
+});
+
+test("planned jobs without an appointment show as pending for their week", async () => {
+  const user = { id: "user-1" };
+  const customer = { id: "customer-1", user };
+  const farFuture = "2999-01-04";
+  const lookup = registerLookup({
+    customers: [customer],
+    appointments: [
+      { id: "appt-1", customer, job: { id: "job-booked" }, status: "Scheduled",
+        scheduledDate: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    ],
+    jobs: [
+      { id: "job-pending", customer, weekOf: farFuture, mulchYards: 6, mulchColor: "Brown",
+        service: { id: "service-1", name: "Mulch install" } },
+      { id: "job-booked", customer, weekOf: farFuture },
+      { id: "job-past", customer, weekOf: "2000-01-03" },
+      { id: "job-other", customer: { id: "customer-2" }, weekOf: farFuture },
+    ],
+  });
+
+  const result = await lookup({ user });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.customer.pendingJobs)), [{
+    id: "job-pending",
+    weekOf: farFuture,
+    mulchYards: 6,
+    mulchColor: "Brown",
+    service: { id: "service-1", name: "Mulch install" },
+  }]);
 });
 
 test("registration creates a Parse user without creating a Customer", async (t) => {
